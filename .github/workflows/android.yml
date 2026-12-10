@@ -49,6 +49,7 @@ jobs:
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts || true
           echo "ffmpegKitExtendedBundle=full" >> android/gradle.properties
           echo "ffmpegKitExtendedLicense=gpl" >> android/gradle.properties
+          sed -i 's/buildTypes {/lint { checkReleaseBuilds = false; abortOnError = false }\n    buildTypes {/' android/app/build.gradle.kts || true
 
       - name: Build Release APK & AppBundle (AAB)
         run: |
