@@ -158,20 +158,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Future<void> _cleanTempCache({bool keepThumb = true}) async {
+    if (keepThumb) return;
     try {
       final tmp = await getTemporaryDirectory();
       if (await tmp.exists()) {
         await for (final entity in tmp.list()) {
-          if (keepThumb && thumbPath.isNotEmpty && entity.path == thumbPath) continue;
-          if (keepThumb && inputPath.isNotEmpty && inputPath.startsWith(entity.path)) continue;
           await entity.delete(recursive: true);
-        }
-      }
-      if (!keepThumb) {
-        final sup = await getApplicationSupportDirectory();
-        final mediaDir = Directory('${sup.path}/active_media');
-        if (await mediaDir.exists()) {
-          await mediaDir.delete(recursive: true);
         }
       }
     } catch (_) {}
@@ -353,27 +345,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _pickInputFile() async {
     final res = await FilePicker.platform.pickFiles(type: FileType.any);
     if (res != null && res.files.single.path != null) {
-      final pickedPath = res.files.single.path!;
-      final sup = await getApplicationSupportDirectory();
-      final mediaDir = Directory('${sup.path}/active_media');
-      if (!await mediaDir.exists()) await mediaDir.create(recursive: true);
-      final fileName = pickedPath.split('/').last;
-      final safePath = '${mediaDir.path}/$fileName';
-      await File(pickedPath).copy(safePath);
-      inputPath = safePath;
-      await _cleanTempCache(keepThumb: false);
-
+      final path = res.files.single.path!;
       setState(() {
-        inputPath = safePath;
+        inputPath = path;
         thumbPath = '';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
       await _refreshCommand();
 
       final pLog = StringBuffer();
-      final double szMb = (await File(safePath).length()) / 1048576.0;
+      final double szMb = (await File(path).length()) / 1048576.0;
       FFmpegKit.executeAsync(
-        '-hide_banner -i "$safePath"',
+        '-hide_banner -i "$path"',
         onLog: (log) => pLog.writeln(log.message),
         onComplete: (_) async {
           final pOut = pLog.toString();
@@ -402,7 +385,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
             final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
             FFmpegKit.executeAsync(
-              '-y -ss $seekSec -i "$safePath" -frames:v 1 -q:v 4 "$outThumb"',
+              '-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"',
               onComplete: (_) async {
                 if (await File(outThumb).exists() && mounted) {
                   setState(() => thumbPath = outThumb);
@@ -920,14 +903,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           onPressed: () async {
             final res = await FilePicker.platform.pickFiles(type: FileType.image);
             if (res != null && res.files.single.path != null) {
-              final pickedPath = res.files.single.path!;
-              final sup = await getApplicationSupportDirectory();
-              final mediaDir = Directory('${sup.path}/active_media');
-              if (!await mediaDir.exists()) await mediaDir.create(recursive: true);
-              final safePath = '${mediaDir.path}/${pickedPath.split('/').last}';
-              await File(pickedPath).copy(safePath);
-              setState(() => inputPath = safePath);
-              await _cleanTempCache(keepThumb: false);
+              setState(() => inputPath = res.files.single.path!);
               await _prepareImageCommand();
             }
           },
