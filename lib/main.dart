@@ -123,6 +123,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
+  bool _cancelRequested = false;
   FFmpegSession? _activeSession;
   double progress = 0.0;
   double mediaDurationSec = 0.0;
@@ -343,7 +344,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Future<void> _pickInputFile() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.any);
+    final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
     if (res != null && res.files.single.path != null) {
       final path = res.files.single.path!;
       setState(() {
@@ -435,6 +436,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final cmd = raw.startsWith('ffmpeg ') ? raw.substring(7) : raw;
     setState(() {
       isRunning = true;
+      _cancelRequested = false;
       progress = 0.0;
       statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
     });
@@ -463,7 +465,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       },
       onLog: (log) => logBuf.writeln(log.message),
       onStatistics: (stats) {
-        if (mediaDurationSec > 0 && mounted) {
+        if (mediaDurationSec > 0 && mounted && !_cancelRequested) {
           final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
           setState(() {
             progress = r;
@@ -475,10 +477,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   void _stopEncoding() {
+    _cancelRequested = true;
     if (_activeSession != null) FFmpegKit.cancel(_activeSession!);
     setState(() {
-      isRunning = false;
-      statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.';
+      statusText = ar ? '⏳ جاري إيقاف المعالجة...' : '⏳ Stopping...';
     });
   }
 
@@ -818,7 +820,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       children: [
         OutlinedButton.icon(
           onPressed: () async {
-            final res = await FilePicker.platform.pickFiles(type: FileType.any);
+            final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
             if (res != null && res.files.single.path != null) {
               setState(() { subPath = res.files.single.path!; if (subMode == 0) subMode = 2; });
               _refreshCommand();
@@ -881,7 +883,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     String vArgs;
     if (imgFormat == 'avif') {
       final crfVal = (63 - (imgQuality * 0.5)).round().clamp(12, 55);
-      vArgs = '-c:v libsvtav1 -crf $crfVal -preset 6 -still-picture 1';
+      if (availableVideoCodecs.contains('libsvtav1')) {
+        vArgs = '-c:v libsvtav1 -crf $crfVal -preset 6 -frames:v 1';
+      } else {
+        vArgs = '-c:v libaom-av1 -crf $crfVal -still-picture 1';
+      }
     } else if (imgFormat == 'jpg') {
       final qVal = (31 - (imgQuality * 0.29)).round().clamp(2, 31);
       vArgs = '-c:v mjpeg -q:v $qVal';
@@ -901,7 +907,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       children: [
         FilledButton.icon(
           onPressed: () async {
-            final res = await FilePicker.platform.pickFiles(type: FileType.image);
+            final res = await FilePicker.platform.pickFiles(type: FileType.image, allowCompression: false);
             if (res != null && res.files.single.path != null) {
               setState(() => inputPath = res.files.single.path!);
               await _prepareImageCommand();

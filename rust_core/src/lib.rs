@@ -156,8 +156,8 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     } else {
         args.extend(["-c:v".into(), vc.clone()]);
         let q_val = req.crf.trim();
-        let no_crf = vc_low == "copy" || vc_low.starts_with("prores") || vc_low == "gif";
-        if !q_val.is_empty() && !no_crf {
+        let supports_crf = is_hw || vc_low.contains("264") || vc_low.contains("265") || vc_low.contains("svtav1") || vc_low.contains("vpx") || vc_low.contains("aom");
+        if !q_val.is_empty() && supports_crf {
             if is_hw {
                 args.extend(["-rc_mode".into(), "cq".into(), "-q:v".into(), q_val.to_string()]);
             } else if vc_low.starts_with("libvpx") {
