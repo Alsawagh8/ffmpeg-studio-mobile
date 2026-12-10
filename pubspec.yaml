@@ -29,4 +29,5 @@ hooks:
   user_defines:
     ffmpeg_kit_extended_flutter:
       bundle: full
+      ffmpeg_kit_bundle: full
       gpl: true

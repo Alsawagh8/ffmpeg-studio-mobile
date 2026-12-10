@@ -370,8 +370,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                 (double.tryParse(durMatch.group(3)!) ?? 0.0);
           }
           final streamLines = <String>[];
-          for (final m in RegExp(r'Stream #[^\n]+?: (Video|Audio|Subtitle): ([^,\n]+)').allMatches(pOut)) {
-            streamLines.add('• ${m.group(1)}: ${m.group(2)}');
+          for (final m in RegExp(r'Stream #[^\n]+?: (Video|Audio|Subtitle): ([^\n]+)').allMatches(pOut)) {
+            streamLines.add('• ${m.group(1)}: ${m.group(2).trim()}');
           }
           if (!mounted) return;
           setState(() {
@@ -476,9 +476,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
-  void _stopEncoding() {
+  Future<void> _stopEncoding() async {
     _cancelRequested = true;
-    if (_activeSession != null) FFmpegKit.cancel(_activeSession!);
+    await _activeSession?.cancel();
     setState(() {
       statusText = ar ? '⏳ جاري إيقاف المعالجة...' : '⏳ Stopping...';
     });
@@ -490,7 +490,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (isRunning) if (_activeSession != null) FFmpegKit.cancel(_activeSession!);
+        if (isRunning) await _activeSession?.cancel();
         await _cleanTempCache(keepThumb: false);
         _resetAllFields();
         SystemNavigator.pop();
