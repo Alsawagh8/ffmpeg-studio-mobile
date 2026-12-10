@@ -1,4 +1,4 @@
-name: Build Android APK & AAB (Rust + Flutter)
+name: Build Mobile App (Rust + Flutter)
 
 on:
   workflow_dispatch:
@@ -41,10 +41,22 @@ jobs:
         run: |
           cargo ndk -t arm64-v8a -t armeabi-v7a -o ../android/app/src/main/jniLibs build --release
 
-      - name: Configure Android Permissions & MinSDK
+      - name: Configure Android SDK 36 & MinSDK 24
         run: |
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts || true
-          sed -i 's/minSdkVersion flutter.minSdkVersion/minSdkVersion 24/' android/app/build.gradle || true
+          sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts || true
+          cat << 'GRADLE' >> android/build.gradle.kts
+
+          subprojects {
+              afterEvaluate {
+                  if (extensions.findByName("android") != null) {
+                      extensions.configure<com.android.build.gradle.BaseExtension>("android") {
+                          compileSdkVersion(36)
+                      }
+                  }
+              }
+          }
+          GRADLE
 
       - name: Build Release APK & AppBundle (AAB)
         run: |
@@ -54,7 +66,7 @@ jobs:
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: FFmpeg-Studio-Android
+          name: FFmpeg-Studio-Mobile
           path: |
             build/app/outputs/flutter-apk/app-release.apk
             build/app/outputs/bundle/release/app-release.aab
