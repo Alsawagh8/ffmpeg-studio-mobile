@@ -35,6 +35,7 @@ jobs:
         run: |
           flutter create --org io.github.alsawagh8 --project-name ffmpeg_studio --platforms=android .
           flutter pub get
+          flutter analyze --no-fatal-infos
 
       - name: Build Rust Core for Android ABIs
         working-directory: rust_core
