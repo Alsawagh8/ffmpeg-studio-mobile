@@ -7,8 +7,9 @@ import 'package:path_provider/path_provider.dart';
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
 import 'rust_bridge.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await FFmpegKitExtended.initialize();
   RustCoreBridge.init();
   runApp(const FfmpegStudioApp());
 }
@@ -148,8 +149,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   Future<void> _detectAvailableEncoders() async {
     try {
-      final session = await FFmpegKit.execute('-hide_banner -encoders');
-      final out = await session.getAllLogsAsString() ?? '';
+      final session = FFmpegKit.execute('-hide_banner -encoders');
+      final out = session.getAllLogsAsString() ?? '';
       final candidates = [
         'hevc_mediacodec',
         'h264_mediacodec',
@@ -319,19 +320,22 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         thumbPath = '';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
-      final session = await FFprobeKit.getMediaInformation(path);
-      final info = session.mediaInformation;
-      bool hasVideo = false;
-      if (info != null) {
-        final dur = double.tryParse(info.duration ?? '0') ?? 0.0;
-        final sz = ((int.tryParse(info.size ?? '0') ?? 0) / 1048576.0).toStringAsFixed(1);
+      final pSession = FFprobeKit.execute('-v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height -of default=noprint_wrappers=1 "$path"');
+      final pOut = pSession.getAllLogsAsString() ?? '';
+      bool hasVideo = pOut.contains('codec_type=video');
+      double dur = 0.0;
+      double szMb = 0.0;
+      final streamLines = <String>[];
+      for (final line in pOut.split('\n')) {
+        if (line.startsWith('duration=')) dur = double.tryParse(line.substring(9)) ?? 0.0;
+        if (line.startsWith('size=')) szMb = (double.tryParse(line.substring(5)) ?? 0.0) / 1048576.0;
+        if (line.startsWith('codec_name=')) streamLines.add('• ${line.substring(11)}');
+      }
+      if (dur > 0 || szMb > 0 || streamLines.isNotEmpty) {
         final lines = <String>[
-          '${ar ? "الحجم" : "Size"}: $sz MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}',
+          '${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}',
+          ...streamLines,
         ];
-        for (final s in info.streams) {
-          if ((s.type ?? '').toLowerCase() == 'video') hasVideo = true;
-          lines.add('• ${(s.type ?? "").toUpperCase()}: ${s.codec ?? ""} ${s.width ?? ""}x${s.height ?? ""}');
-        }
         setState(() {
           mediaDurationSec = dur;
           mediaDetails = lines.join('\n');
@@ -340,7 +344,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           final tmp = await getTemporaryDirectory();
           final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
           final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
-          await FFmpegKit.execute('-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"');
+          FFmpegKit.execute('-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"');
           if (await File(outThumb).exists() && mounted) {
             setState(() => thumbPath = outThumb);
           }
@@ -392,9 +396,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     });
     await FFmpegKit.executeAsync(
       cmd,
-      (session) async {
-        final rc = await session.getReturnCode();
-        final logs = await session.getAllLogsAsString() ?? '';
+      onComplete: (session) async {
+        final rc = session.getReturnCode();
+        final logs = session.getAllLogsAsString() ?? '';
         await _cleanTempCache();
         setState(() {
           isRunning = false;
@@ -412,10 +416,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           }
         });
       },
-      null,
-      (stats) {
+      onStatistics: (stats) {
         if (mediaDurationSec > 0) {
-          final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
+          final r = ((stats.getTime() / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
           setState(() {
             progress = r;
             statusText = '${(r * 100).toStringAsFixed(1)}%';
