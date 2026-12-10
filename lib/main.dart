@@ -79,6 +79,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String mediaDetails = '';
   String format = 'mkv';
   String videoCodec = 'hevc_mediacodec (GPU)';
+  List<String> availableVideoCodecs = [
+    'copy',
+    'hevc_mediacodec (GPU)',
+    'h264_mediacodec (GPU)',
+    'av1_mediacodec (GPU)',
+    'libx265',
+    'libx264',
+    'libvpx-vp9',
+    'libsvtav1',
+    'none',
+  ];
   String crf = '';
   String crfPreset = '';
   bool customCrf = false;
@@ -124,7 +135,71 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _cleanTempCache();
+    _detectAvailableEncoders();
     statusText = ar ? 'جاهز للعمل' : 'Ready';
+  }
+
+  Future<void> _detectAvailableEncoders() async {
+    try {
+      final session = await FFmpegKit.execute('-hide_banner -encoders');
+      final out = await session.getAllLogsAsString() ?? '';
+      final candidates = [
+        'hevc_mediacodec',
+        'h264_mediacodec',
+        'av1_mediacodec',
+        'libsvtav1',
+        'libx265',
+        'libx264',
+        'libvpx-vp9',
+        'libaom-av1',
+      ];
+      final found = <String>['copy'];
+      for (final c in candidates) {
+        if (out.contains(c)) {
+          found.add(c.endsWith('_mediacodec') ? '$c (GPU)' : c);
+        }
+      }
+      found.add('none');
+      if (found.length > 2 && mounted) {
+        setState(() {
+          availableVideoCodecs = found;
+          if (!availableVideoCodecs.contains(videoCodec)) {
+            videoCodec = availableVideoCodecs[1];
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  void _showErrorDialog(String details) {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
+        title: Text(ar ? 'خطأ في المعالجة' : 'Encoding Error'),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            details.trim().isEmpty ? (ar ? 'فشلت عملية FFmpeg.' : 'FFmpeg process failed.') : details.trim(),
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: details));
+              Navigator.of(ctx).pop();
+            },
+            icon: const Icon(Icons.copy),
+            label: Text(ar ? 'نسخ الخطأ' : 'Copy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text(ar ? 'إغلاق' : 'Close'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _cleanTempCache() async {
@@ -309,6 +384,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             statusText = ar ? 'تم إيقاف التحويل.' : 'Encoding cancelled.';
           } else {
             statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.';
+            session.getAllLogsAsString().then((logs) {
+              final lines = (logs ?? '').split('\n').where((l) => l.trim().isNotEmpty).toList();
+              final tail = lines.length > 8 ? lines.sublist(lines.length - 8).join('\n') : lines.join('\n');
+              _showErrorDialog(tail);
+            });
           }
         });
       },
@@ -416,17 +496,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Widget _buildVideoTab() {
-    const codecs = [
-      "copy",
-      "hevc_mediacodec (GPU)",
-      "h264_mediacodec (GPU)",
-      "av1_mediacodec (GPU)",
-      "libsvtav1",
-      "libx265",
-      "libx264",
-      "libvpx-vp9",
-      "none",
-    ];
+    final codecs = availableVideoCodecs;
     final qItems = <MapEntry<String, String>>[
       MapEntry("", ar ? "افتراضي (Default)" : "Default"),
       MapEntry("16", ar ? "16 - جودة فائقة (Visually Lossless)" : "16 - Visually Lossless"),
