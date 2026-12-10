@@ -436,7 +436,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (isRunning) FFmpegKit.cancel(0);;
+        if (isRunning) for (final s in FFmpegKitConfig.getSessions()) { if (s is FFmpegSession) FFmpegKit.cancel(s); };
         await _cleanTempCache();
         _resetAllFields();
         SystemNavigator.pop();
@@ -819,7 +819,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             Row(children: [
               FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
               const SizedBox(width: 8),
-              OutlinedButton.icon(onPressed: isRunning ? () { FFmpegKit.cancel(0); } : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
+              OutlinedButton.icon(onPressed: isRunning ? () { for (final s in FFmpegKitConfig.getSessions()) { if (s is FFmpegSession) FFmpegKit.cancel(s); } } : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
               const Spacer(),
               Flexible(child: Text(statusText, overflow: TextOverflow.ellipsis)),
             ]),
