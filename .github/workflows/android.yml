@@ -50,7 +50,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update && sudo apt-get install -y nasm yasm cmake ninja-build pkg-config autoconf automake libtool
+          (sudo apt-get update || (sleep 3 && sudo apt-get update)) && sudo apt-get install -y --fix-missing nasm yasm cmake ninja-build pkg-config autoconf automake libtool
           export NDK=$(ls -d /usr/local/lib/android/sdk/ndk/* | sort -V | tail -n 1)
           export TOOLCHAIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64
           export TARGET=aarch64-linux-android
