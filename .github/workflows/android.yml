@@ -79,7 +79,7 @@ jobs:
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
 
           cd ffmpeg
-          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-libsvtav1             --enable-libwebp             --enable-pic
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-libsvtav1             --enable-libwebp --enable-libopus             --enable-pic
           make -j$(nproc)
           $STRIP ffmpeg
           mkdir -p $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a
@@ -97,25 +97,7 @@ jobs:
           echo "ffmpegKitExtendedBundle=full" >> android/gradle.properties
           echo "ffmpegKitExtendedLicense=gpl" >> android/gradle.properties
           sed -i 's|<application|<application android:extractNativeLibs="true" android:requestLegacyExternalStorage="true"|' android/app/src/main/AndroidManifest.xml
-          cat << 'KOT' > android/app/src/main/kotlin/io/github/alsawagh8/ffmpeg_studio/MainActivity.kt
-package io.github.alsawagh8.ffmpeg_studio
-import io.flutter.embedding.android.FlutterActivity
-import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.MethodChannel
-
-class MainActivity: FlutterActivity() {
-    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
-        super.configureFlutterEngine(flutterEngine)
-        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ffmpeg_studio/native").setMethodCallHandler { call, result ->
-            if (call.method == "getNativeLibDir") {
-                result.success(applicationInfo.nativeLibraryDir)
-            } else {
-                result.notImplemented()
-            }
-        }
-    }
-}
-KOT
+          python3 -c 'open("android/app/src/main/kotlin/io/github/alsawagh8/ffmpeg_studio/MainActivity.kt","w").write("package io.github.alsawagh8.ffmpeg_studio\nimport io.flutter.embedding.android.FlutterActivity\nimport io.flutter.embedding.engine.FlutterEngine\nimport io.flutter.plugin.common.MethodChannel\nclass MainActivity: FlutterActivity() {\n  override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n    super.configureFlutterEngine(flutterEngine)\n    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, \"ffmpeg_studio/native\").setMethodCallHandler { call, result ->\n      if (call.method == \"getNativeLibDir\") result.success(applicationInfo.nativeLibraryDir) else result.notImplemented()\n    }\n  }\n}\n")'
           sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <application|' android/app/src/main/AndroidManifest.xml || true
           sed -i 's|android:label="ffmpeg_studio"|android:label="FFmpeg Studio" android:requestLegacyExternalStorage="true" android:extractNativeLibs="true"|' android/app/src/main/AndroidManifest.xml || true
           sed -i 's/buildTypes {/lint { checkReleaseBuilds = false; abortOnError = false }\n    buildTypes {/' android/app/build.gradle.kts || true
