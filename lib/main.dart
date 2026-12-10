@@ -163,7 +163,15 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       if (await tmp.exists()) {
         await for (final entity in tmp.list()) {
           if (keepThumb && thumbPath.isNotEmpty && entity.path == thumbPath) continue;
+          if (keepThumb && inputPath.isNotEmpty && inputPath.startsWith(entity.path)) continue;
           await entity.delete(recursive: true);
+        }
+      }
+      if (!keepThumb) {
+        final sup = await getApplicationSupportDirectory();
+        final mediaDir = Directory('${sup.path}/active_media');
+        if (await mediaDir.exists()) {
+          await mediaDir.delete(recursive: true);
         }
       }
     } catch (_) {}
@@ -345,27 +353,40 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _pickInputFile() async {
     final res = await FilePicker.platform.pickFiles(type: FileType.any);
     if (res != null && res.files.single.path != null) {
-      final path = res.files.single.path!;
+      final pickedPath = res.files.single.path!;
       await _cleanTempCache(keepThumb: false);
+      final sup = await getApplicationSupportDirectory();
+      final mediaDir = Directory('${sup.path}/active_media');
+      if (!await mediaDir.exists()) await mediaDir.create(recursive: true);
+      final fileName = pickedPath.split('/').last;
+      final safePath = '${mediaDir.path}/$fileName';
+      await File(pickedPath).copy(safePath);
+
       setState(() {
-        inputPath = path;
+        inputPath = safePath;
         thumbPath = '';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
       await _refreshCommand();
+
       final pLog = StringBuffer();
-      await FFprobeKit.executeAsync(
-        '-v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height -of default=noprint_wrappers=1 "$path"',
+      final double szMb = (await File(safePath).length()) / 1048576.0;
+      FFmpegKit.executeAsync(
+        '-hide_banner -i "$safePath"',
         onLog: (log) => pLog.writeln(log.message),
-        onComplete: (pSession) async {
-          final pOut = pLog.toString().isNotEmpty ? pLog.toString() : (pSession.getLogs() ?? '');
-          final bool hasVideo = pOut.contains('codec_type=video');
+        onComplete: (_) async {
+          final pOut = pLog.toString();
+          final bool hasVideo = pOut.contains('Video:');
           double dur = 0.0;
-          double szMb = (await File(path).length()) / 1048576.0;
+          final durMatch = RegExp(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)').firstMatch(pOut);
+          if (durMatch != null) {
+            dur = (int.parse(durMatch.group(1)!) * 3600) +
+                (int.parse(durMatch.group(2)!) * 60) +
+                (double.tryParse(durMatch.group(3)!) ?? 0.0);
+          }
           final streamLines = <String>[];
-          for (final line in pOut.split('\n')) {
-            if (line.startsWith('duration=')) dur = double.tryParse(line.substring(9).trim()) ?? 0.0;
-            if (line.startsWith('codec_name=')) streamLines.add('• ${line.substring(11).trim()}');
+          for (final m in RegExp(r'Stream #[^\n]+?: (Video|Audio|Subtitle): ([^,\n]+)').allMatches(pOut)) {
+            streamLines.add('• ${m.group(1)}: ${m.group(2)}');
           }
           if (!mounted) return;
           setState(() {
@@ -379,8 +400,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             final tmp = await getTemporaryDirectory();
             final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
             final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
-            await FFmpegKit.executeAsync(
-              '-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"',
+            FFmpegKit.executeAsync(
+              '-y -ss $seekSec -i "$safePath" -frames:v 1 -q:v 4 "$outThumb"',
               onComplete: (_) async {
                 if (await File(outThumb).exists() && mounted) {
                   setState(() => thumbPath = outThumb);
