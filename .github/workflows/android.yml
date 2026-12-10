@@ -38,6 +38,46 @@ jobs:
           rm -rf test
           flutter analyze --no-fatal-infos
 
+      - name: Cache FFmpeg + SVT-AV1 ARM64 Binary
+        id: cache-ffmpeg-svt
+        uses: actions/cache@v4
+        with:
+          path: android/app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so
+          key: ffmpeg-svtav1-webp-arm64-v1
+
+      - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
+        if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update && sudo apt-get install -y nasm yasm cmake ninja-build pkg-config autoconf automake libtool
+          export NDK=$(ls -d /usr/local/lib/android/sdk/ndk/* | sort -V | tail -n 1)
+          export TOOLCHAIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64
+          export TARGET=aarch64-linux-android
+          export API=26
+          export CC=$TOOLCHAIN/bin/${TARGET}${API}-clang
+          export CXX=$TOOLCHAIN/bin/${TARGET}${API}-clang++
+          export AR=$TOOLCHAIN/bin/llvm-ar
+          export RANLIB=$TOOLCHAIN/bin/llvm-ranlib
+          export STRIP=$TOOLCHAIN/bin/llvm-strip
+          export SYSROOT=$TOOLCHAIN/sysroot
+          export PREFIX=/tmp/android-arm64-prefix
+          mkdir -p $PREFIX /tmp/build_ff && cd /tmp/build_ff
+
+          git clone --depth 1 --branch v2.3.0 https://gitlab.com
+          cmake -S SVT-AV1 -B SVT-AV1/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DBUILD_APPS=OFF             -DBUILD_TESTING=OFF             -DCMAKE_BUILD_TYPE=Release
+          ninja -C SVT-AV1/build install
+
+          git clone --depth 1 --branch v1.4.0 https://googlesource.com
+          cmake -S libwebp -B libwebp/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF             -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF             -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF             -DCMAKE_BUILD_TYPE=Release
+          ninja -C libwebp/build install
+
+          git clone --depth 1 --branch n7.1 https://ffmpeg.org
+          cd ffmpeg
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-libsvtav1             --enable-libwebp             --enable-pic
+          make -j$(nproc)
+          $STRIP ffmpeg
+          mkdir -p $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a
+          cp ffmpeg $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so
+
       - name: Build Rust Core for Android ABIs
         working-directory: rust_core
         run: |
