@@ -79,10 +79,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String mediaDetails = '';
   String format = 'mkv';
   String videoCodec = 'hevc_mediacodec (GPU)';
-  String crf = '24';
+  String crf = '';
+  String crfPreset = '';
+  bool customCrf = false;
   String vBitrate = '';
+  String vBitratePreset = '';
+  bool customVBitrate = false;
   String fps = '';
-  String preset = '8';
+  String preset = '';
   String bitDepth = '8';
   String chroma = '420';
   String trimStart = '';
@@ -155,10 +159,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       mediaDetails = '';
       format = 'mkv';
       videoCodec = 'hevc_mediacodec (GPU)';
-      crf = '24';
+      crf = '';
+      crfPreset = '';
+      customCrf = false;
       vBitrate = '';
+      vBitratePreset = '';
+      customVBitrate = false;
       fps = '';
-      preset = '8';
+      preset = '';
       bitDepth = '8';
       chroma = '420';
       trimStart = '';
@@ -319,7 +327,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (isRunning) {
+          await FFmpegKit.cancel();
+        }
+        await _cleanTempCache();
+        _resetAllFields();
+        SystemNavigator.pop();
+      },
+      child: DefaultTabController(
       length: 6,
       child: Scaffold(
         appBar: AppBar(
@@ -355,6 +374,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         ),
         bottomNavigationBar: _buildBottomBar(),
       ),
+      ),
     );
   }
 
@@ -383,44 +403,178 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
+  List<String> _presetOptionsForCodec(String vc) {
+    final low = vc.toLowerCase();
+    if (low.contains("svtav1")) {
+      return ["", "4", "6", "8", "10", "12", "13"];
+    } else if (low.contains("vpx") || low.contains("aom")) {
+      return ["", "1", "2", "4", "6", "7"];
+    } else if (low == "copy" || low.startsWith("none") || low.contains("mediacodec")) {
+      return [""];
+    }
+    return ["", "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
+  }
+
   Widget _buildVideoTab() {
-    const codecs = ['copy', 'hevc_mediacodec (GPU)', 'h264_mediacodec (GPU)', 'av1_mediacodec (GPU)', 'libsvtav1', 'libx265', 'libx264', 'libvpx-vp9', 'none'];
+    const codecs = [
+      "copy",
+      "hevc_mediacodec (GPU)",
+      "h264_mediacodec (GPU)",
+      "av1_mediacodec (GPU)",
+      "libsvtav1",
+      "libx265",
+      "libx264",
+      "libvpx-vp9",
+      "none",
+    ];
+    final qItems = <MapEntry<String, String>>[
+      MapEntry("", ar ? "افتراضي (Default)" : "Default"),
+      MapEntry("16", ar ? "16 - جودة فائقة (Visually Lossless)" : "16 - Visually Lossless"),
+      MapEntry("20", ar ? "20 - جودة عالية جداً (High Quality)" : "20 - High Quality"),
+      MapEntry("22", ar ? "22 - موصى به (Recommended)" : "22 - Recommended"),
+      MapEntry("24", ar ? "24 - متوازن (Balanced)" : "24 - Balanced"),
+      MapEntry("28", ar ? "28 - مضغوط للويب (Compact)" : "28 - Compact"),
+      MapEntry("32", ar ? "32 - حجم صغير (Small Size)" : "32 - Small Size"),
+      MapEntry("custom", ar ? "✏️ مخصص (Custom)..." : "✏️ Custom..."),
+    ];
+    final brItems = <MapEntry<String, String>>[
+      MapEntry("", ar ? "تلقائي (Auto)" : "Auto"),
+      const MapEntry("2000k", "2 Mbps (2000k)"),
+      const MapEntry("4000k", "4 Mbps (4000k)"),
+      const MapEntry("6000k", "6 Mbps (6000k)"),
+      const MapEntry("8000k", "8 Mbps (8000k - HD)"),
+      const MapEntry("12000k", "12 Mbps (12000k - FullHD)"),
+      const MapEntry("20000k", "20 Mbps (20000k - 4K)"),
+      MapEntry("custom", ar ? "✏️ مخصص (Custom)..." : "✏️ Custom..."),
+    ];
+    final pOpts = _presetOptionsForCodec(videoCodec);
+    final hasPresets = pOpts.length > 1;
+    if (!pOpts.contains(preset)) preset = "";
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         DropdownButtonFormField<String>(
           value: videoCodec,
-          decoration: InputDecoration(labelText: ar ? 'ترميز الفيديو (-c:v)' : 'Video Codec (-c:v)'),
+          decoration: InputDecoration(labelText: ar ? "ترميز الفيديو (-c:v)" : "Video Codec (-c:v)"),
           items: codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-          onChanged: (v) { if (v != null) { setState(() => videoCodec = v); _refreshCommand(); } },
+          onChanged: (v) {
+            if (v != null) {
+              setState(() {
+                videoCodec = v;
+                preset = "";
+              });
+              _refreshCommand();
+            }
+          },
         ),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: TextFormField(initialValue: crf, decoration: InputDecoration(labelText: ar ? 'معامل الجودة (CRF/CQ)' : 'Quality'), keyboardType: TextInputType.number, onChanged: (v) { crf = v; _refreshCommand(); })),
-          const SizedBox(width: 12),
-          Expanded(child: TextFormField(initialValue: preset, decoration: InputDecoration(labelText: ar ? 'السرعة (-preset)' : 'Speed'), onChanged: (v) { preset = v; _refreshCommand(); })),
-        ]),
+        DropdownButtonFormField<String>(
+          value: crfPreset,
+          decoration: InputDecoration(labelText: ar ? "معامل الجودة (CRF / CQ)" : "Quality Factor (CRF / CQ)"),
+          items: qItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+          onChanged: (v) {
+            if (v != null) {
+              setState(() {
+                crfPreset = v;
+                if (v == "custom") {
+                  customCrf = true;
+                } else {
+                  customCrf = false;
+                  crf = v;
+                }
+              });
+              _refreshCommand();
+            }
+          },
+        ),
+        if (customCrf) ...[
+          const SizedBox(height: 8),
+          TextFormField(
+            initialValue: crf,
+            decoration: InputDecoration(labelText: ar ? "أدخل رقم الجودة المخصص (مثال: 19)" : "Custom Quality Value (e.g. 19)"),
+            keyboardType: TextInputType.number,
+            onChanged: (v) {
+              crf = v;
+              _refreshCommand();
+            },
+          ),
+        ],
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: vBitratePreset,
+          decoration: InputDecoration(labelText: ar ? "معدل البت (-b:v — مهم لكرت الشاشة)" : "Video Bitrate (-b:v — Key for GPU)"),
+          items: brItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+          onChanged: (v) {
+            if (v != null) {
+              setState(() {
+                vBitratePreset = v;
+                if (v == "custom") {
+                  customVBitrate = true;
+                } else {
+                  customVBitrate = false;
+                  vBitrate = v;
+                }
+              });
+              _refreshCommand();
+            }
+          },
+        ),
+        if (customVBitrate) ...[
+          const SizedBox(height: 8),
+          TextFormField(
+            initialValue: vBitrate,
+            decoration: InputDecoration(labelText: ar ? "أدخل معدل البت المخصص (مثال: 10000k أو 10M)" : "Custom Bitrate (e.g. 10000k or 10M)"),
+            onChanged: (v) {
+              vBitrate = v;
+              _refreshCommand();
+            },
+          ),
+        ],
+        const SizedBox(height: 12),
+        DropdownButtonFormField<String>(
+          value: preset,
+          decoration: InputDecoration(
+            labelText: hasPresets
+                ? (ar ? "سرعة الضغط (-preset)" : "Encoding Speed (-preset)")
+                : (ar ? "السرعة (غير متاحة لهذا الترميز)" : "Speed (N/A for this codec)"),
+          ),
+          items: pOpts
+              .map((p) => DropdownMenuItem(
+                    value: p,
+                    child: Text(p.isEmpty ? (ar ? "افتراضي (Default)" : "Default") : p),
+                  ))
+              .toList(),
+          onChanged: hasPresets
+              ? (v) {
+                  if (v != null) {
+                    setState(() => preset = v);
+                    _refreshCommand();
+                  }
+                }
+              : null,
+        ),
         const SizedBox(height: 12),
         Row(children: [
           Expanded(child: DropdownButtonFormField<String>(
             value: bitDepth,
-            decoration: InputDecoration(labelText: ar ? 'عمق الألوان' : 'Color Depth'),
-            items: const [DropdownMenuItem(value: '8', child: Text('8-bit')), DropdownMenuItem(value: '10', child: Text('10-bit (HDR/Pro)'))],
+            decoration: InputDecoration(labelText: ar ? "عمق الألوان" : "Color Depth"),
+            items: const [DropdownMenuItem(value: "8", child: Text("8-bit")), DropdownMenuItem(value: "10", child: Text("10-bit (HDR/Pro)"))],
             onChanged: (v) { if (v != null) { setState(() => bitDepth = v); _refreshCommand(); } },
           )),
           const SizedBox(width: 12),
           Expanded(child: DropdownButtonFormField<String>(
             value: chroma,
-            decoration: InputDecoration(labelText: ar ? 'تنسيق البكسل' : 'Chroma'),
-            items: const [DropdownMenuItem(value: '420', child: Text('4:2:0')), DropdownMenuItem(value: '422', child: Text('4:2:2')), DropdownMenuItem(value: '444', child: Text('4:4:4'))],
+            decoration: InputDecoration(labelText: ar ? "تنسيق البكسل" : "Chroma"),
+            items: const [DropdownMenuItem(value: "420", child: Text("4:2:0")), DropdownMenuItem(value: "422", child: Text("4:2:2")), DropdownMenuItem(value: "444", child: Text("4:4:4"))],
             onChanged: (v) { if (v != null) { setState(() => chroma = v); _refreshCommand(); } },
           )),
         ]),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'بداية القص (-ss)' : 'Trim Start', hintText: '00:00:10'), onChanged: (v) { trimStart = v; _refreshCommand(); })),
+          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? "بداية القص (-ss)" : "Trim Start", hintText: "00:00:10"), onChanged: (v) { trimStart = v; _refreshCommand(); })),
           const SizedBox(width: 12),
-          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'نهاية القص (-to)' : 'Trim End', hintText: '00:01:00'), onChanged: (v) { trimEnd = v; _refreshCommand(); })),
+          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? "نهاية القص (-to)" : "Trim End", hintText: "00:01:00"), onChanged: (v) { trimEnd = v; _refreshCommand(); })),
         ]),
       ],
     );
