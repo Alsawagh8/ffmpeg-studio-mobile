@@ -114,7 +114,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
-  FFmpegSession? _activeSession;
   double progress = 0.0;
   double mediaDurationSec = 0.0;
   String statusText = '';
@@ -151,7 +150,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _detectAvailableEncoders() async {
     try {
       final session = FFmpegKit.execute('-hide_banner -encoders');
-      final out = session.getAllLogsAsString() ?? '';
+      final out = session.getLogs() ?? '';
       final candidates = [
         'hevc_mediacodec',
         'h264_mediacodec',
@@ -322,7 +321,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
       final pSession = FFprobeKit.execute('-v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height -of default=noprint_wrappers=1 "$path"');
-      final pOut = pSession.getAllLogsAsString() ?? '';
+      final pOut = pSession.getLogs() ?? '';
       bool hasVideo = pOut.contains('codec_type=video');
       double dur = 0.0;
       double szMb = 0.0;
@@ -395,11 +394,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       progress = 0.0;
       statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
     });
-    _activeSession = await FFmpegKit.executeAsync(
+    final logBuf = StringBuffer();
+    FFmpegKit.executeAsync(
       cmd,
       onComplete: (session) async {
         final rc = session.getReturnCode();
-        final logs = session.getAllLogsAsString() ?? '';
+        final logs = logBuf.toString().isNotEmpty ? logBuf.toString() : (session.getLogs() ?? '');
         await _cleanTempCache();
         setState(() {
           isRunning = false;
@@ -417,9 +417,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           }
         });
       },
+      onLog: (log) => logBuf.writeln(log.message),
       onStatistics: (stats) {
         if (mediaDurationSec > 0) {
-          final r = ((stats.getTime() / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
+          final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
           setState(() {
             progress = r;
             statusText = '${(r * 100).toStringAsFixed(1)}%';
@@ -435,7 +436,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (isRunning) await _activeSession?.cancel();
+        if (isRunning) for (final sess in FFmpegKit.listSessions()) { FFmpegKit.cancel(sess.sessionId); };
         await _cleanTempCache();
         _resetAllFields();
         SystemNavigator.pop();
@@ -818,7 +819,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             Row(children: [
               FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
               const SizedBox(width: 8),
-              OutlinedButton.icon(onPressed: isRunning ? () => _activeSession?.cancel() : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
+              OutlinedButton.icon(onPressed: isRunning ? () { for (final sess in FFmpegKit.listSessions()) { FFmpegKit.cancel(sess.sessionId); } } : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
               const Spacer(),
               Flexible(child: Text(statusText, overflow: TextOverflow.ellipsis)),
             ]),
