@@ -78,7 +78,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     'libx265',
     'libx264',
     'libvpx-vp9',
-    'prores_ks',
+    'prores_ks (Proxy - 0)',
+    'prores_ks (LT - 1)',
+    'prores_ks (Standard - 2)',
+    'prores_ks (HQ - 3)',
+    'prores_ks (4444 - 4)',
     'none',
   ];
   String crf = '';
@@ -95,6 +99,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String trimEnd = '';
   String audioCodec = 'aac';
   String audioBitrate = '192k';
+  String audioBitratePreset = '192k';
+  bool customAudioBitrate = false;
   String audioChannels = '';
   String sampleRate = '';
   String volumeDb = '';
@@ -114,7 +120,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
-  FFmpegSession? _activeSession;
   double progress = 0.0;
   double mediaDurationSec = 0.0;
   String statusText = '';
@@ -125,7 +130,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    _cleanTempCache();
+    _cleanTempCache(keepThumb: false);
     _detectAvailableEncoders();
     statusText = ar ? 'جاهز للعمل' : 'Ready';
   }
@@ -137,11 +142,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     super.dispose();
   }
 
-  Future<void> _cleanTempCache() async {
+  Future<void> _cleanTempCache({bool keepThumb = true}) async {
     try {
       final tmp = await getTemporaryDirectory();
       if (await tmp.exists()) {
         await for (final entity in tmp.list()) {
+          if (keepThumb && thumbPath.isNotEmpty && entity.path == thumbPath) continue;
           await entity.delete(recursive: true);
         }
       }
@@ -166,7 +172,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final found = <String>['copy'];
       for (final c in candidates) {
         if (out.contains(c)) {
-          found.add(c.endsWith('_mediacodec') ? '$c (GPU)' : c);
+          if (c == 'prores_ks') {
+            found.addAll([
+              'prores_ks (Proxy - 0)',
+              'prores_ks (LT - 1)',
+              'prores_ks (Standard - 2)',
+              'prores_ks (HQ - 3)',
+              'prores_ks (4444 - 4)',
+            ]);
+          } else {
+            found.add(c.endsWith('_mediacodec') ? '$c (GPU)' : c);
+          }
         }
       }
       found.add('none');
@@ -183,6 +199,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   void _resetAllFields() {
     if (!mounted) return;
+    _cleanTempCache(keepThumb: false);
     setState(() {
       inputPath = '';
       thumbPath = '';
@@ -203,6 +220,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       trimEnd = '';
       audioCodec = 'aac';
       audioBitrate = '192k';
+      audioBitratePreset = '192k';
+      customAudioBitrate = false;
       audioChannels = '';
       sampleRate = '';
       volumeDb = '';
@@ -243,26 +262,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final w = <String>[];
     final vc = videoCodec.toLowerCase();
     if (vc.contains('svtav1') || vc.contains('mediacodec')) {
-      if (chroma != '420') {
-        chroma = '420';
-      }
-      w.add(ar
-          ? 'ℹ️ ترميز $videoCodec يدعم تنسيق البكسل 4:2:0 فقط (تم تعطيل 4:2:2 و 4:4:4).'
-          : 'ℹ️ $videoCodec only supports 4:2:0 chroma subsampling (4:2:2 & 4:4:4 disabled).');
+      if (chroma != '420') chroma = '420';
     }
     if (vc.contains('h264_mediacodec') || vc.contains('libvpx')) {
       if (bitDepth == '10') bitDepth = '8';
-      w.add(ar
-          ? 'ℹ️ ترميز $videoCodec يدعم عمق الألوان 8-bit فقط (تم تعطيل 10-bit).'
-          : 'ℹ️ $videoCodec only supports 8-bit color depth (10-bit disabled).');
     }
     if (vc.startsWith('prores')) {
       bitDepth = '10';
-      if (chroma == '420') chroma = '422';
+      chroma = vc.contains('4444') ? '444' : '422';
       if (format != 'mov' && format != 'mkv') {
         w.add(ar
-            ? '⚠️ ترميز ProRes يتطلب حاوية MOV أو MKV (حاوية $format لا تدعمه).'
-            : '⚠️ ProRes requires MOV or MKV container ($format is incompatible).');
+            ? '⚠️ ترميز ProRes يتطلب حاوية MOV أو MKV (حاوية ${format.toUpperCase()} لا تدعمه).'
+            : '⚠️ ProRes requires MOV or MKV container (${format.toUpperCase()} is incompatible).');
       }
     }
     return w;
@@ -316,6 +327,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final res = await FilePicker.platform.pickFiles(type: FileType.any);
     if (res != null && res.files.single.path != null) {
       final path = res.files.single.path!;
+      await _cleanTempCache(keepThumb: false);
       setState(() {
         inputPath = path;
         thumbPath = '';
@@ -332,23 +344,21 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         if (line.startsWith('size=')) szMb = (double.tryParse(line.substring(5)) ?? 0.0) / 1048576.0;
         if (line.startsWith('codec_name=')) streamLines.add('• ${line.substring(11)}');
       }
-      if (dur > 0 || szMb > 0 || streamLines.isNotEmpty) {
-        final lines = <String>[
-          '${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}',
-          ...streamLines,
-        ];
-        setState(() {
-          mediaDurationSec = dur;
-          mediaDetails = lines.join('\n');
-        });
-        if (hasVideo) {
-          final tmp = await getTemporaryDirectory();
-          final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
-          final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
-          FFmpegKit.execute('-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"');
-          if (await File(outThumb).exists() && mounted) {
-            setState(() => thumbPath = outThumb);
-          }
+      final lines = <String>[
+        '${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}',
+        ...streamLines,
+      ];
+      setState(() {
+        mediaDurationSec = dur;
+        mediaDetails = lines.join('\n');
+      });
+      if (hasVideo) {
+        final tmp = await getTemporaryDirectory();
+        final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
+        FFmpegKit.execute('-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"');
+        if (await File(outThumb).exists() && mounted) {
+          setState(() => thumbPath = outThumb);
         }
       }
       await _refreshCommand();
@@ -396,20 +406,20 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
     });
     final logBuf = StringBuffer();
-    _activeSession = await FFmpegKit.executeAsync(
+    FFmpegKit.executeAsync(
       cmd,
       onComplete: (session) async {
         final rc = session.getReturnCode();
         final logs = logBuf.toString().isNotEmpty ? logBuf.toString() : (session.getLogs() ?? '');
-        await _cleanTempCache();
+        await _cleanTempCache(keepThumb: true);
+        if (!mounted) return;
         setState(() {
           isRunning = false;
-          thumbPath = '';
           if (ReturnCode.isSuccess(rc)) {
             progress = 1.0;
             statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!';
           } else if (ReturnCode.isCancel(rc)) {
-            statusText = ar ? 'تم إيقاف التحويل.' : 'Encoding cancelled.';
+            statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding cancelled.';
           } else {
             statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.';
             final lines = logs.split('\n').where((l) => l.trim().isNotEmpty).toList();
@@ -420,7 +430,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       },
       onLog: (log) => logBuf.writeln(log.message),
       onStatistics: (stats) {
-        if (mediaDurationSec > 0) {
+        if (mediaDurationSec > 0 && mounted) {
           final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
           setState(() {
             progress = r;
@@ -431,14 +441,22 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
+  void _stopEncoding() {
+    FFmpegKit.cancel();
+    setState(() {
+      isRunning = false;
+      statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.';
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (isRunning) if (_activeSession != null) { FFmpegKit.cancel(_activeSession!); };
-        await _cleanTempCache();
+        if (isRunning) FFmpegKit.cancel();
+        await _cleanTempCache(keepThumb: false);
         _resetAllFields();
         SystemNavigator.pop();
       },
@@ -466,12 +484,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           ),
           body: TabBarView(
             children: [
-              _buildGeneralTab(),
-              _buildVideoTab(),
-              _buildAudioTab(),
-              _buildSubtitlesTab(),
-              _buildFiltersTab(),
-              _buildImagesTab(),
+              _KeepAliveTab(child: _buildGeneralTab()),
+              _KeepAliveTab(child: _buildVideoTab()),
+              _KeepAliveTab(child: _buildAudioTab()),
+              _KeepAliveTab(child: _buildSubtitlesTab()),
+              _KeepAliveTab(child: _buildFiltersTab()),
+              _KeepAliveTab(child: _buildImagesTab()),
             ],
           ),
           bottomNavigationBar: _buildBottomBar(),
@@ -482,6 +500,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   Widget _buildGeneralTab() {
     const formats = ['mkv', 'mp4', 'webm', 'mov', 'avi', 'mp3', 'm4a', 'flac', 'wav', 'opus', 'gif', 'webp'];
+    final cleanFileName = inputPath.isEmpty ? '' : inputPath.split('/').last;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -490,8 +509,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           icon: const Icon(Icons.upload_file),
           label: Text(ar ? 'اختر ملف الفيديو أو الصوت' : 'Select Video or Audio File'),
         ),
-        const SizedBox(height: 8),
-        Text(inputPath.isEmpty ? (ar ? 'لم يتم اختيار ملف' : 'No file selected') : inputPath, style: const TextStyle(fontSize: 12)),
+        if (cleanFileName.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Center(
+            child: Text(
+              cleanFileName,
+              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
           value: format,
@@ -541,6 +569,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Widget _buildVideoTab() {
     final codecs = availableVideoCodecs;
     final vcLow = videoCodec.toLowerCase();
+    final allowCrf = vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
     final allowHighChroma = !vcLow.contains('svtav1') && !vcLow.contains('mediacodec');
     final allow10Bit = !vcLow.contains('h264_mediacodec') && !vcLow.contains('libvpx');
 
@@ -577,24 +606,34 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           items: codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
           onChanged: (v) {
             if (v != null) {
-              setState(() { videoCodec = v; preset = ''; });
+              setState(() {
+                videoCodec = v;
+                preset = '';
+                if (v == 'copy' || v.startsWith('prores')) {
+                  crf = '';
+                  crfPreset = '';
+                  customCrf = false;
+                }
+              });
               _refreshCommand();
             }
           },
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
-          value: crfPreset,
-          decoration: InputDecoration(labelText: ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor (CRF / CQ)'),
+          value: allowCrf ? crfPreset : '',
+          decoration: InputDecoration(
+            labelText: allowCrf ? (ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor') : (ar ? 'معامل الجودة (غير متاح لهذا الترميز)' : 'Quality (N/A)'),
+          ),
           items: qItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-          onChanged: (v) {
+          onChanged: allowCrf ? (v) {
             if (v != null) {
               setState(() { crfPreset = v; customCrf = v == 'custom'; if (!customCrf) crf = v; });
               _refreshCommand();
             }
-          },
+          } : null,
         ),
-        if (customCrf) ...[
+        if (allowCrf && customCrf) ...[
           const SizedBox(height: 8),
           TextFormField(
             initialValue: crf,
@@ -626,7 +665,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: preset,
-          decoration: InputDecoration(labelText: hasPresets ? (ar ? 'سرعة الضغط (-preset)' : 'Speed') : (ar ? 'السرعة (غير متاحة)' : 'Speed (N/A)')),
+          decoration: InputDecoration(labelText: hasPresets ? (ar ? 'سرعة الضغط (-preset)' : 'Speed') : (ar ? 'السرعة (غير متاحة لهذا الترميز)' : 'Speed (N/A)')),
           items: pOpts.map((p) => DropdownMenuItem(value: p, child: Text(p.isEmpty ? (ar ? 'افتراضي' : 'Default') : p))).toList(),
           onChanged: hasPresets ? (v) { if (v != null) { setState(() => preset = v); _refreshCommand(); } } : null,
         ),
@@ -638,7 +677,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               decoration: InputDecoration(labelText: ar ? 'عمق الألوان' : 'Color Depth'),
               items: [
                 const DropdownMenuItem(value: '8', child: Text('8-bit')),
-                DropdownMenuItem(value: '10', enabled: allow10Bit, child: Text('10-bit', style: TextStyle(color: allow10Bit ? null : Colors.grey))),
+                DropdownMenuItem(
+                  value: '10',
+                  enabled: allow10Bit,
+                  child: Text(allow10Bit ? '10-bit (HDR/Pro)' : (ar ? '10-bit (غير مدعوم)' : '10-bit (N/A)'), style: TextStyle(color: allow10Bit ? null : Colors.grey)),
+                ),
               ],
               onChanged: (v) { if (v != null && (v != '10' || allow10Bit)) { setState(() => bitDepth = v); _refreshCommand(); } },
             ),
@@ -650,8 +693,16 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               decoration: InputDecoration(labelText: ar ? 'تنسيق البكسل' : 'Chroma'),
               items: [
                 const DropdownMenuItem(value: '420', child: Text('4:2:0')),
-                DropdownMenuItem(value: '422', enabled: allowHighChroma, child: Text('4:2:2', style: TextStyle(color: allowHighChroma ? null : Colors.grey))),
-                DropdownMenuItem(value: '444', enabled: allowHighChroma, child: Text('4:4:4', style: TextStyle(color: allowHighChroma ? null : Colors.grey))),
+                DropdownMenuItem(
+                  value: '422',
+                  enabled: allowHighChroma,
+                  child: Text(allowHighChroma ? '4:2:2' : (ar ? '4:2:2 (غير مدعوم)' : '4:2:2 (N/A)'), style: TextStyle(color: allowHighChroma ? null : Colors.grey)),
+                ),
+                DropdownMenuItem(
+                  value: '444',
+                  enabled: allowHighChroma,
+                  child: Text(allowHighChroma ? '4:4:4' : (ar ? '4:4:4 (غير مدعوم)' : '4:4:4 (N/A)'), style: TextStyle(color: allowHighChroma ? null : Colors.grey)),
+                ),
               ],
               onChanged: (v) { if (v != null && (v == '420' || allowHighChroma)) { setState(() => chroma = v); _refreshCommand(); } },
             ),
@@ -669,6 +720,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   Widget _buildAudioTab() {
     const aCodecs = ['copy', 'aac', 'libopus', 'eac3', 'ac3', 'flac', 'libmp3lame', 'pcm_s16le', 'none'];
+    final aBrItems = <MapEntry<String, String>>[
+      MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+      const MapEntry('96k', '96 kbps'),
+      const MapEntry('128k', '128 kbps'),
+      const MapEntry('192k', ar ? '192 kbps (موصى به)' : '192 kbps (Recommended)'),
+      const MapEntry('256k', '256 kbps'),
+      const MapEntry('320k', '320 kbps'),
+      const MapEntry('448k', ar ? '448 kbps (5.1 صوت محيطي)' : '448 kbps (5.1 Surround)'),
+      const MapEntry('640k', ar ? '640 kbps (5.1 / 7.1 عالي)' : '640 kbps (5.1 / 7.1 High)'),
+      MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
+    ];
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -693,7 +755,25 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           onChanged: (v) { if (v != null) { setState(() => audioChannels = v); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
-        TextFormField(initialValue: audioBitrate, decoration: InputDecoration(labelText: ar ? 'معدل البت (-b:a)' : 'Audio Bitrate'), onChanged: (v) { audioBitrate = v; _refreshCommand(); }),
+        DropdownButtonFormField<String>(
+          value: audioBitratePreset,
+          decoration: InputDecoration(labelText: ar ? 'معدل بت الصوت (-b:a)' : 'Audio Bitrate (-b:a)'),
+          items: aBrItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+          onChanged: (v) {
+            if (v != null) {
+              setState(() { audioBitratePreset = v; customAudioBitrate = v == 'custom'; if (!customAudioBitrate) audioBitrate = v; });
+              _refreshCommand();
+            }
+          },
+        ),
+        if (customAudioBitrate) ...[
+          const SizedBox(height: 8),
+          TextFormField(
+            initialValue: audioBitrate,
+            decoration: InputDecoration(labelText: ar ? 'أدخل معدل بت الصوت (مثال: 640k)' : 'Custom Audio Bitrate'),
+            onChanged: (v) { audioBitrate = v; _refreshCommand(); },
+          ),
+        ],
         SwitchListTile(title: Text(ar ? 'تطبيع مستوى الصوت (loudnorm)' : 'Loudness Normalization'), value: loudnorm, onChanged: (v) { setState(() => loudnorm = v); _refreshCommand(); }),
       ],
     );
@@ -794,7 +874,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     return SafeArea(
       child: Container(
         padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.withOpacity(0.25)))),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.withValues(alpha: 0.25)))),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -802,13 +882,23 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               Container(
                 width: double.infinity,
                 margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.15),
+                  color: Colors.orange.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orangeAccent.withOpacity(0.5)),
+                  border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.5)),
                 ),
-                child: Text(warnings.join('\n'), style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(warnings.join('\n'), style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 16, color: Colors.orangeAccent),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () => setState(() => warnings = []),
+                    ),
+                  ],
+                ),
               ),
             Row(children: [
               Expanded(child: TextField(controller: cmdCtrl, style: const TextStyle(fontFamily: 'monospace', fontSize: 12), decoration: InputDecoration(isDense: true, labelText: ar ? 'الأمر النهائي' : 'Final Command', border: const OutlineInputBorder()))),
@@ -820,7 +910,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             Row(children: [
               FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
               const SizedBox(width: 8),
-              OutlinedButton.icon(onPressed: isRunning ? () { if (_activeSession != null) { FFmpegKit.cancel(_activeSession!); } } : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
+              OutlinedButton.icon(onPressed: isRunning ? _stopEncoding : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
               const Spacer(),
               Flexible(child: Text(statusText, overflow: TextOverflow.ellipsis)),
             ]),
@@ -828,5 +918,22 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         ),
       ),
     );
+  }
+}
+
+class _KeepAliveTab extends StatefulWidget {
+  final Widget child;
+  const _KeepAliveTab({required this.child});
+  @override
+  State<_KeepAliveTab> createState() => _KeepAliveTabState();
+}
+
+class _KeepAliveTabState extends State<_KeepAliveTab> with AutomaticKeepAliveClientMixin {
+  @override
+  bool get wantKeepAlive => true;
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    return widget.child;
   }
 }

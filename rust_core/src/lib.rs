@@ -130,14 +130,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         vc = "libx264".to_string();
     }
 
-    if req.vf_chain.contains("smpte2084") && !eg.contains("-mastering_display") {
-        args.extend([
-            "-mastering_display".into(),
-            "G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1)".into(),
-            "-content_light".into(),
-            "1000,400".into(),
-        ]);
-    }
+
 
     if !req.trim_start.trim().is_empty() && !eg.contains("-ss") {
         args.extend(["-ss".into(), req.trim_start.trim().to_string()]);
@@ -163,7 +156,8 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     } else {
         args.extend(["-c:v".into(), vc.clone()]);
         let q_val = req.crf.trim();
-        if !q_val.is_empty() {
+        let no_crf = vc_low == "copy" || vc_low.starts_with("prores") || vc_low == "gif";
+        if !q_val.is_empty() && !no_crf {
             if is_hw {
                 args.extend(["-rc_mode".into(), "cq".into(), "-q:v".into(), q_val.to_string()]);
             } else if vc_low.starts_with("libvpx") {
@@ -175,8 +169,10 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
                 args.extend(["-crf".into(), q_val.to_string()]);
             }
         }
-        if !req.video_bitrate.trim().is_empty() {
-            args.extend(["-b:v".into(), req.video_bitrate.trim().to_string()]);
+        let vb = req.video_bitrate.trim();
+        if !vb.is_empty() && vc_low != "copy" {
+            let vb_fmt = if vb.chars().all(|c| c.is_ascii_digit()) { format!("{}k", vb) } else { vb.to_string() };
+            args.extend(["-b:v".into(), vb_fmt]);
         }
         if !req.fps.trim().is_empty() {
             args.extend(["-r".into(), req.fps.trim().to_string()]);
@@ -195,11 +191,16 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
 
         let ev = req.extra_video_args.trim();
         if vc_low.starts_with("prores") {
+            let prof = if req.video_codec.contains("Proxy") { "0" }
+                else if req.video_codec.contains("LT") { "1" }
+                else if req.video_codec.contains("Standard") { "2" }
+                else if req.video_codec.contains("4444") { "4" }
+                else { "3" };
             if !ev.contains("-profile") {
-                args.extend(["-profile:v".into(), "3".into()]);
+                args.extend(["-profile:v".into(), prof.into()]);
             }
             if !ev.contains("-pix_fmt") {
-                let pf = if req.chroma == "444" { "yuva444p10le" } else { "yuv422p10le" };
+                let pf = if prof == "4" || req.chroma == "444" { "yuva444p10le" } else { "yuv422p10le" };
                 args.extend(["-pix_fmt".into(), pf.into()]);
             }
         } else if vc_low != "copy" && !ev.contains("-pix_fmt") {
@@ -210,7 +211,8 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
             };
             let is_10 = req.bit_depth == "10";
             if is_hw && is_10 && !vc_low.contains("264") && !ev.contains("-profile") {
-                args.extend(["-profile:v".into(), "main10".into()]);
+                let prof = if vc_low.contains("av1") { "main" } else { "main10" };
+                args.extend(["-profile:v".into(), prof.into()]);
             }
             let pf = if is_hw {
                 if is_10 && !vc_low.contains("264") { "p010le".to_string() } else { "nv12".to_string() }
@@ -262,8 +264,10 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         let final_ac = if ac_low == "opus" { "libopus".to_string() } else { ac.clone() };
         args.extend(["-c:a".into(), final_ac.clone()]);
         if ac_low != "copy" {
-            if !req.audio_bitrate.trim().is_empty() {
-                args.extend(["-b:a".into(), req.audio_bitrate.trim().to_string()]);
+            let ab = req.audio_bitrate.trim();
+            if !ab.is_empty() {
+                let ab_fmt = if ab.chars().all(|c| c.is_ascii_digit()) { format!("{}k", ab) } else { ab.to_string() };
+                args.extend(["-b:a".into(), ab_fmt]);
             }
             if !req.sample_rate.trim().is_empty() {
                 args.extend(["-ar".into(), req.sample_rate.trim().to_string()]);
