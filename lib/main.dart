@@ -431,15 +431,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<String?> _findEmbeddedFfmpegBin() async {
     if (!Platform.isAndroid) return null;
     try {
-      final maps = await File('/proc/self/maps').readAsLines();
-      for (final line in maps) {
-        final idx = line.indexOf('/data/');
-        if (idx != -1 && line.contains('/lib/arm64/')) {
-          final soPath = line.substring(idx).trim();
-          final libDir = File(soPath).parent.path;
-          final bin = File('$libDir/libffmpeg_exec.so');
-          if (await bin.exists()) return bin.path;
-        }
+      const ch = MethodChannel('ffmpeg_studio/native');
+      final dir = await ch.invokeMethod<String>('getNativeLibDir');
+      if (dir != null && dir.isNotEmpty) {
+        final bin = File('$dir/libffmpeg_exec.so');
+        if (await bin.exists()) return bin.path;
       }
     } catch (_) {}
     return null;

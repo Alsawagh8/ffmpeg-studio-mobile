@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so
-          key: ffmpeg-svtav1-webp-arm64-v1
+          key: ffmpeg-svtav1-opus-webp-arm64-v2
 
       - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
         if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
@@ -72,6 +72,10 @@ jobs:
           export ANDROID_NDK=$NDK && cmake -S libwebp -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DANDROID_NDK=$NDK -B libwebp/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF             -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF             -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF             -DCMAKE_BUILD_TYPE=Release
           ninja -C libwebp/build install
 
+          gh repo clone xiph/opus opus -- --depth 1 --branch v1.5.2
+          cmake -S opus -B opus/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DCMAKE_INSTALL_PREFIX=$PREFIX -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF -DCMAKE_BUILD_TYPE=Release
+          ninja -C opus/build install
+
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
 
           cd ffmpeg
@@ -92,6 +96,26 @@ jobs:
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts || true
           echo "ffmpegKitExtendedBundle=full" >> android/gradle.properties
           echo "ffmpegKitExtendedLicense=gpl" >> android/gradle.properties
+          sed -i 's|<application|<application android:extractNativeLibs="true" android:requestLegacyExternalStorage="true"|' android/app/src/main/AndroidManifest.xml
+          cat << 'KOT' > android/app/src/main/kotlin/io/github/alsawagh8/ffmpeg_studio/MainActivity.kt
+package io.github.alsawagh8.ffmpeg_studio
+import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+
+class MainActivity: FlutterActivity() {
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "ffmpeg_studio/native").setMethodCallHandler { call, result ->
+            if (call.method == "getNativeLibDir") {
+                result.success(applicationInfo.nativeLibraryDir)
+            } else {
+                result.notImplemented()
+            }
+        }
+    }
+}
+KOT
           sed -i 's|<application|<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO"/>\n    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES"/>\n    <application|' android/app/src/main/AndroidManifest.xml || true
           sed -i 's|android:label="ffmpeg_studio"|android:label="FFmpeg Studio" android:requestLegacyExternalStorage="true" android:extractNativeLibs="true"|' android/app/src/main/AndroidManifest.xml || true
           sed -i 's/buildTypes {/lint { checkReleaseBuilds = false; abortOnError = false }\n    buildTypes {/' android/app/build.gradle.kts || true
