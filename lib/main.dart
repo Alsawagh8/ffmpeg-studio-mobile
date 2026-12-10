@@ -120,6 +120,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
+  FFmpegSession? _activeSession;
   double progress = 0.0;
   double mediaDurationSec = 0.0;
   String statusText = '';
@@ -406,7 +407,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
     });
     final logBuf = StringBuffer();
-    FFmpegKit.executeAsync(
+    _activeSession = await FFmpegKit.executeAsync(
       cmd,
       onComplete: (session) async {
         final rc = session.getReturnCode();
@@ -442,7 +443,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   void _stopEncoding() {
-    FFmpegKit.cancel();
+    if (_activeSession != null) FFmpegKit.cancel(_activeSession!);
     setState(() {
       isRunning = false;
       statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.';
@@ -455,7 +456,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (isRunning) FFmpegKit.cancel();
+        if (isRunning) if (_activeSession != null) FFmpegKit.cancel(_activeSession!);
         await _cleanTempCache(keepThumb: false);
         _resetAllFields();
         SystemNavigator.pop();
@@ -724,11 +725,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
       const MapEntry('96k', '96 kbps'),
       const MapEntry('128k', '128 kbps'),
-      const MapEntry('192k', ar ? '192 kbps (موصى به)' : '192 kbps (Recommended)'),
+      MapEntry('192k', ar ? '192 kbps (موصى به)' : '192 kbps (Recommended)'),
       const MapEntry('256k', '256 kbps'),
       const MapEntry('320k', '320 kbps'),
-      const MapEntry('448k', ar ? '448 kbps (5.1 صوت محيطي)' : '448 kbps (5.1 Surround)'),
-      const MapEntry('640k', ar ? '640 kbps (5.1 / 7.1 عالي)' : '640 kbps (5.1 / 7.1 High)'),
+      MapEntry('448k', ar ? '448 kbps (5.1 صوت محيطي)' : '448 kbps (5.1 Surround)'),
+      MapEntry('640k', ar ? '640 kbps (5.1 / 7.1 عالي)' : '640 kbps (5.1 / 7.1 High)'),
       MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
     ];
     return ListView(
