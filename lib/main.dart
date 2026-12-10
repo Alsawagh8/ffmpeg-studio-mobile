@@ -23,7 +23,7 @@ class FfmpegStudioApp extends StatefulWidget {
 
 class _FfmpegStudioAppState extends State<FfmpegStudioApp> {
   bool isArabic = true;
-  ThemeMode themeMode = ThemeMode.dark;
+  ThemeMode themeMode = ThemeMode.system;
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +74,7 @@ class StudioHomePage extends StatefulWidget {
   State<StudioHomePage> createState() => _StudioHomePageState();
 }
 
-class _StudioHomePageState extends State<StudioHomePage> {
+class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObserver {
   String inputPath = '';
   String mediaDetails = '';
   String format = 'mkv';
@@ -118,7 +118,57 @@ class _StudioHomePageState extends State<StudioHomePage> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     statusText = ar ? 'جاهز للعمل' : 'Ready';
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    cmdCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached) {
+      _resetAllFields();
+    }
+  }
+
+  void _resetAllFields() {
+    if (!mounted) return;
+    setState(() {
+      inputPath = '';
+      mediaDetails = '';
+      format = 'mkv';
+      videoCodec = 'hevc_mediacodec (GPU)';
+      crf = '24';
+      vBitrate = '';
+      fps = '';
+      preset = '8';
+      bitDepth = '8';
+      chroma = '420';
+      trimStart = '';
+      trimEnd = '';
+      audioCodec = 'aac';
+      audioBitrate = '192k';
+      audioChannels = '';
+      sampleRate = '';
+      volumeDb = '';
+      loudnorm = false;
+      subPath = '';
+      subMode = 0;
+      vfChain = '';
+      afChain = '';
+      extraGlobal = '';
+      extraVideo = '';
+      cmdCtrl.clear();
+      warnings = [];
+      progress = 0.0;
+      mediaDurationSec = 0.0;
+      statusText = ar ? 'جاهز للعمل' : 'Ready';
+    });
   }
 
   Future<String> _buildOutputPath() async {
@@ -262,7 +312,7 @@ class _StudioHomePageState extends State<StudioHomePage> {
         appBar: AppBar(
           title: const Text('FFmpeg Studio', style: TextStyle(fontWeight: FontWeight.bold)),
           actions: [
-            IconButton(icon: const Icon(Icons.brightness_6), onPressed: widget.onToggleTheme),
+            IconButton(icon: const Icon(Icons.refresh), onPressed: _resetAllFields, tooltip: ar ? 'إعادة ضبط' : 'Reset'), IconButton(icon: const Icon(Icons.brightness_6), onPressed: widget.onToggleTheme),
             TextButton(
               onPressed: widget.onToggleLang,
               child: Text(ar ? 'EN' : 'عربي', style: const TextStyle(fontWeight: FontWeight.bold)),

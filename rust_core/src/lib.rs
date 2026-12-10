@@ -165,7 +165,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         let q_val = req.crf.trim();
         if !q_val.is_empty() {
             if is_hw {
-                args.extend(["-global_quality".into(), q_val.to_string()]);
+                args.extend(["-rc_mode".into(), "cq".into(), "-q:v".into(), q_val.to_string()]);
             } else if vc_low.starts_with("libvpx") {
                 args.extend(["-crf".into(), q_val.to_string()]);
                 if req.video_bitrate.trim().is_empty() {
@@ -201,6 +201,9 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
                 _ => "420",
             };
             let is_10 = req.bit_depth == "10";
+            if is_hw && is_10 && !vc_low.contains("264") && !ev.contains("-profile") {
+                args.extend(["-profile:v".into(), "main10".into()]);
+            }
             let pf = if is_hw {
                 if is_10 && !vc_low.contains("264") { "p010le".to_string() } else { "nv12".to_string() }
             } else if is_10 {
@@ -408,6 +411,6 @@ mod tests {
         let mut r = sample_req();
         r.video_codec = "hevc_mediacodec".into();
         let res = build_ffmpeg_command(&r);
-        assert!(res.preview.contains("-c:v hevc_mediacodec -global_quality 28 -pix_fmt p010le"));
+        assert!(res.preview.contains("-c:v hevc_mediacodec -rc_mode cq -q:v 28 -profile:v main10 -pix_fmt p010le"));
     }
 }
