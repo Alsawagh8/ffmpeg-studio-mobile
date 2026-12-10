@@ -62,17 +62,15 @@ jobs:
           export PREFIX=/tmp/android-arm64-prefix
           mkdir -p $PREFIX /tmp/build_ff && cd /tmp/build_ff
 
-          git clone --depth 1 --branch v2.3.0 https://https://gitlab.com
-
+          git clone --depth 1 --branch v2.3.0 https://github.com
           cmake -S SVT-AV1 -B SVT-AV1/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DBUILD_APPS=OFF             -DBUILD_TESTING=OFF             -DCMAKE_BUILD_TYPE=Release
           ninja -C SVT-AV1/build install
 
-          git clone --depth 1 --branch v1.4.0 https://https://googlesource.com
-
+          git clone --depth 1 --branch v1.4.0 https://github.com
           cmake -S libwebp -B libwebp/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF             -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF             -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF             -DCMAKE_BUILD_TYPE=Release
           ninja -C libwebp/build install
 
-          git clone --depth 1 --branch n7.1 https://git.ffmpeg.org/ffmpeg.git
+          git clone --depth 1 --branch n7.1 https://github.com ffmpeg
 
           cd ffmpeg
           PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-libsvtav1             --enable-libwebp             --enable-pic
