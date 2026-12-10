@@ -210,9 +210,8 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
                 _ => "420",
             };
             let is_10 = req.bit_depth == "10";
-            if is_hw && is_10 && !vc_low.contains("264") && !ev.contains("-profile") {
-                let prof = if vc_low.contains("av1") { "main" } else { "main10" };
-                args.extend(["-profile:v".into(), prof.into()]);
+            if is_hw && is_10 && vc_low.contains("hevc") && !ev.contains("-profile") {
+                args.extend(["-profile:v".into(), "main10".into()]);
             }
             let pf = if is_hw {
                 if is_10 && !vc_low.contains("264") { "p010le".to_string() } else { "nv12".to_string() }
@@ -290,7 +289,13 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
 
     let mut vfs = Vec::new();
     if !req.vf_chain.trim().is_empty() {
-        vfs.push(req.vf_chain.trim().to_string());
+        let mut chain = req.vf_chain.trim().to_string();
+        if chain.contains("zscale") && req.bit_depth == "10" && !chain.contains("format=") && !vc_low.starts_with("none") && vc_low != "copy" {
+            let sub = match req.chroma.as_str() { "422" => "422", "444" => "444", _ => "420" };
+            let fmt_str = if is_hw { "p010le".to_string() } else { format!("yuv{}p10le", sub) };
+            chain = format!("{},format={}", chain, fmt_str);
+        }
+        vfs.push(chain);
     }
     if sm == 1 && !sp.is_empty() {
         let mut st = Vec::new();
