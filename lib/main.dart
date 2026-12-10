@@ -4,9 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
-import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit.dart';
-import 'package:ffmpeg_kit_extended_flutter/ffprobe_kit.dart';
-import 'package:ffmpeg_kit_extended_flutter/return_code.dart';
+import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
 import 'rust_bridge.dart';
 
 void main() {
@@ -38,11 +36,7 @@ class _FfmpegStudioAppState extends State<FfmpegStudioApp> {
         GlobalCupertinoLocalizations.delegate,
       ],
       themeMode: themeMode,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: Colors.blueAccent,
-        brightness: Brightness.light,
-      ),
+      theme: ThemeData(useMaterial3: true, colorSchemeSeed: Colors.blueAccent, brightness: Brightness.light),
       darkTheme: ThemeData(
         useMaterial3: true,
         colorSchemeSeed: Colors.blueAccent,
@@ -53,8 +47,7 @@ class _FfmpegStudioAppState extends State<FfmpegStudioApp> {
       home: StudioHomePage(
         isArabic: isArabic,
         onToggleLang: () => setState(() => isArabic = !isArabic),
-        onToggleTheme: () => setState(() =>
-            themeMode = themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark),
+        onToggleTheme: () => setState(() => themeMode = themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark),
       ),
     );
   }
@@ -64,18 +57,14 @@ class StudioHomePage extends StatefulWidget {
   final bool isArabic;
   final VoidCallback onToggleLang;
   final VoidCallback onToggleTheme;
-  const StudioHomePage({
-    super.key,
-    required this.isArabic,
-    required this.onToggleLang,
-    required this.onToggleTheme,
-  });
+  const StudioHomePage({super.key, required this.isArabic, required this.onToggleLang, required this.onToggleTheme});
   @override
   State<StudioHomePage> createState() => _StudioHomePageState();
 }
 
 class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObserver {
   String inputPath = '';
+  String thumbPath = '';
   String mediaDetails = '';
   String format = 'mkv';
   String videoCodec = 'hevc_mediacodec (GPU)';
@@ -84,10 +73,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     'hevc_mediacodec (GPU)',
     'h264_mediacodec (GPU)',
     'av1_mediacodec (GPU)',
+    'libsvtav1',
     'libx265',
     'libx264',
     'libvpx-vp9',
-    'libsvtav1',
+    'prores_ks',
     'none',
   ];
   String crf = '';
@@ -120,7 +110,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String extraVideo = '';
   String imgFormat = 'webp';
   double imgQuality = 85;
-  int imgRotate = 0;
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
@@ -139,6 +128,24 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     statusText = ar ? 'جاهز للعمل' : 'Ready';
   }
 
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    cmdCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _cleanTempCache() async {
+    try {
+      final tmp = await getTemporaryDirectory();
+      if (await tmp.exists()) {
+        await for (final entity in tmp.list()) {
+          await entity.delete(recursive: true);
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> _detectAvailableEncoders() async {
     try {
       final session = await FFmpegKit.execute('-hide_banner -encoders');
@@ -151,6 +158,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         'libx265',
         'libx264',
         'libvpx-vp9',
+        'prores_ks',
         'libaom-av1',
       ];
       final found = <String>['copy'];
@@ -171,69 +179,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     } catch (_) {}
   }
 
-  void _showErrorDialog(String details) {
-    if (!mounted) return;
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
-        title: Text(ar ? 'خطأ في المعالجة' : 'Encoding Error'),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            details.trim().isEmpty ? (ar ? 'فشلت عملية FFmpeg.' : 'FFmpeg process failed.') : details.trim(),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-          ),
-        ),
-        actions: [
-          TextButton.icon(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: details));
-              Navigator.of(ctx).pop();
-            },
-            icon: const Icon(Icons.copy),
-            label: Text(ar ? 'نسخ الخطأ' : 'Copy'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text(ar ? 'إغلاق' : 'Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _cleanTempCache() async {
-    try {
-      final tmp = await getTemporaryDirectory();
-      if (await tmp.exists()) {
-        await for (final entity in tmp.list()) {
-          await entity.delete(recursive: true);
-        }
-      }
-    } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    cmdCtrl.dispose();
-    super.dispose();
-  }
-
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.detached) {
-      _resetAllFields();
-    }
-  }
-
   void _resetAllFields() {
     if (!mounted) return;
     setState(() {
       inputPath = '';
+      thumbPath = '';
       mediaDetails = '';
       format = 'mkv';
-      videoCodec = 'hevc_mediacodec (GPU)';
+      videoCodec = availableVideoCodecs.length > 1 ? availableVideoCodecs[1] : 'copy';
       crf = '';
       crfPreset = '';
       customCrf = false;
@@ -270,27 +223,55 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     Directory? dir;
     if (Platform.isAndroid) {
       dir = Directory('/storage/emulated/0/Download/FFmpegStudio');
-      if (!await dir.exists()) {
-        await dir.create(recursive: true);
-      }
+      if (!await dir.exists()) await dir.create(recursive: true);
     } else {
       dir = await getApplicationDocumentsDirectory();
     }
-    final baseName = inputPath.isEmpty
-        ? 'output'
-        : inputPath.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
-    final ext = format;
-    var candidate = '${dir.path}/$baseName(1).$ext';
+    final baseName = inputPath.isEmpty ? 'output' : inputPath.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
+    var candidate = '${dir.path}/$baseName(1).$format';
     var idx = 2;
     while (await File(candidate).exists()) {
-      candidate = '${dir.path}/$baseName($idx).$ext';
+      candidate = '${dir.path}/$baseName($idx).$format';
       idx++;
     }
     return candidate;
   }
 
+  List<String> _computeHardwareWarnings() {
+    final w = <String>[];
+    final vc = videoCodec.toLowerCase();
+    if (vc.contains('svtav1') || vc.contains('mediacodec')) {
+      if (chroma != '420') {
+        chroma = '420';
+      }
+      w.add(ar
+          ? 'ℹ️ ترميز $videoCodec يدعم تنسيق البكسل 4:2:0 فقط (تم تعطيل 4:2:2 و 4:4:4).'
+          : 'ℹ️ $videoCodec only supports 4:2:0 chroma subsampling (4:2:2 & 4:4:4 disabled).');
+    }
+    if (vc.contains('h264_mediacodec') || vc.contains('libvpx')) {
+      if (bitDepth == '10') bitDepth = '8';
+      w.add(ar
+          ? 'ℹ️ ترميز $videoCodec يدعم عمق الألوان 8-bit فقط (تم تعطيل 10-bit).'
+          : 'ℹ️ $videoCodec only supports 8-bit color depth (10-bit disabled).');
+    }
+    if (vc.startsWith('prores')) {
+      bitDepth = '10';
+      if (chroma == '420') chroma = '422';
+      if (format != 'mov' && format != 'mkv') {
+        w.add(ar
+            ? '⚠️ ترميز ProRes يتطلب حاوية MOV أو MKV (حاوية $format لا تدعمه).'
+            : '⚠️ ProRes requires MOV or MKV container ($format is incompatible).');
+      }
+    }
+    return w;
+  }
+
   Future<void> _refreshCommand() async {
-    if (inputPath.isEmpty) return;
+    final hwWarns = _computeHardwareWarnings();
+    if (inputPath.isEmpty) {
+      setState(() => warnings = hwWarns);
+      return;
+    }
     final outPath = await _buildOutputPath();
     final res = RustCoreBridge.buildCommand({
       'input_path': inputPath,
@@ -325,7 +306,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     });
     setState(() {
       cmdCtrl.text = res.preview;
-      warnings = res.warnings;
+      warnings = [...hwWarns, ...res.warnings];
     });
   }
 
@@ -335,27 +316,66 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final path = res.files.single.path!;
       setState(() {
         inputPath = path;
+        thumbPath = '';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
       final session = await FFprobeKit.getMediaInformation(path);
-      final info = session.getMediaInformation();
+      final info = session.mediaInformation;
+      bool hasVideo = false;
       if (info != null) {
-        final dur = double.tryParse(info.getDuration() ?? '0') ?? 0.0;
-        final sz = ((int.tryParse(info.getSize() ?? '0') ?? 0) / 1048576.0).toStringAsFixed(1);
-        final streams = info.getStreams();
+        final dur = double.tryParse(info.duration ?? '0') ?? 0.0;
+        final sz = ((int.tryParse(info.size ?? '0') ?? 0) / 1048576.0).toStringAsFixed(1);
         final lines = <String>[
           '${ar ? "الحجم" : "Size"}: $sz MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}',
         ];
-        for (final s in streams) {
-          lines.add('• ${s.getType()?.toUpperCase()}: ${s.getCodec()} ${s.getWidth() ?? ""}x${s.getHeight() ?? ""}');
+        for (final s in info.streams) {
+          if ((s.type ?? '').toLowerCase() == 'video') hasVideo = true;
+          lines.add('• ${(s.type ?? "").toUpperCase()}: ${s.codec ?? ""} ${s.width ?? ""}x${s.height ?? ""}');
         }
         setState(() {
           mediaDurationSec = dur;
           mediaDetails = lines.join('\n');
         });
+        if (hasVideo) {
+          final tmp = await getTemporaryDirectory();
+          final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
+          final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
+          await FFmpegKit.execute('-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"');
+          if (await File(outThumb).exists() && mounted) {
+            setState(() => thumbPath = outThumb);
+          }
+        }
       }
       await _refreshCommand();
     }
+  }
+
+  void _showErrorDialog(String details) {
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        icon: const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
+        title: Text(ar ? 'خطأ في المعالجة' : 'Encoding Error'),
+        content: SingleChildScrollView(
+          child: SelectableText(
+            details.trim().isEmpty ? (ar ? 'فشلت عملية FFmpeg.' : 'FFmpeg process failed.') : details.trim(),
+            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: details));
+              Navigator.of(ctx).pop();
+            },
+            icon: const Icon(Icons.copy),
+            label: Text(ar ? 'نسخ الخطأ' : 'Copy'),
+          ),
+          FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(ar ? 'إغلاق' : 'Close')),
+        ],
+      ),
+    );
   }
 
   Future<void> _startEncoding() async {
@@ -374,9 +394,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       cmd,
       (session) async {
         final rc = await session.getReturnCode();
+        final logs = await session.getAllLogsAsString() ?? '';
         await _cleanTempCache();
         setState(() {
           isRunning = false;
+          thumbPath = '';
           if (ReturnCode.isSuccess(rc)) {
             progress = 1.0;
             statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!';
@@ -384,18 +406,16 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             statusText = ar ? 'تم إيقاف التحويل.' : 'Encoding cancelled.';
           } else {
             statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.';
-            session.getAllLogsAsString().then((logs) {
-              final lines = (logs ?? '').split('\n').where((l) => l.trim().isNotEmpty).toList();
-              final tail = lines.length > 8 ? lines.sublist(lines.length - 8).join('\n') : lines.join('\n');
-              _showErrorDialog(tail);
-            });
+            final lines = logs.split('\n').where((l) => l.trim().isNotEmpty).toList();
+            final tail = lines.length > 8 ? lines.sublist(lines.length - 8).join('\n') : lines.join('\n');
+            _showErrorDialog(tail);
           }
         });
       },
       null,
       (stats) {
         if (mediaDurationSec > 0) {
-          final r = ((stats.getTime() / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
+          final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
           setState(() {
             progress = r;
             statusText = '${(r * 100).toStringAsFixed(1)}%';
@@ -411,49 +431,45 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (isRunning) {
-          await FFmpegKit.cancel();
-        }
+        if (isRunning) await FFmpegKit.cancel();
         await _cleanTempCache();
         _resetAllFields();
         SystemNavigator.pop();
       },
       child: DefaultTabController(
-      length: 6,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('FFmpeg Studio', style: TextStyle(fontWeight: FontWeight.bold)),
-          actions: [
-            IconButton(icon: const Icon(Icons.refresh), onPressed: _resetAllFields, tooltip: ar ? 'إعادة ضبط' : 'Reset'), IconButton(icon: const Icon(Icons.brightness_6), onPressed: widget.onToggleTheme),
-            TextButton(
-              onPressed: widget.onToggleLang,
-              child: Text(ar ? 'EN' : 'عربي', style: const TextStyle(fontWeight: FontWeight.bold)),
+        length: 6,
+        child: Scaffold(
+          appBar: AppBar(
+            title: const Text('FFmpeg Studio', style: TextStyle(fontWeight: FontWeight.bold)),
+            actions: [
+              IconButton(icon: const Icon(Icons.refresh), onPressed: _resetAllFields, tooltip: ar ? 'إعادة ضبط' : 'Reset'),
+              IconButton(icon: const Icon(Icons.brightness_6), onPressed: widget.onToggleTheme),
+              TextButton(onPressed: widget.onToggleLang, child: Text(ar ? 'EN' : 'عربي', style: const TextStyle(fontWeight: FontWeight.bold))),
+            ],
+            bottom: TabBar(
+              isScrollable: true,
+              tabs: [
+                Tab(icon: const Icon(Icons.folder_open), text: ar ? 'الملف والصيغة' : 'File & Format'),
+                Tab(icon: const Icon(Icons.movie), text: ar ? 'الفيديو' : 'Video'),
+                Tab(icon: const Icon(Icons.audiotrack), text: ar ? 'الصوت' : 'Audio'),
+                Tab(icon: const Icon(Icons.subtitles), text: ar ? 'الترجمة' : 'Subtitles'),
+                Tab(icon: const Icon(Icons.tune), text: ar ? 'الفلاتر والأوامر' : 'Filters & Flags'),
+                Tab(icon: const Icon(Icons.image), text: ar ? 'الصور' : 'Images'),
+              ],
             ),
-          ],
-          bottom: TabBar(
-            isScrollable: true,
-            tabs: [
-              Tab(icon: const Icon(Icons.folder_open), text: ar ? 'الملف والصيغة' : 'File & Format'),
-              Tab(icon: const Icon(Icons.movie), text: ar ? 'الفيديو' : 'Video'),
-              Tab(icon: const Icon(Icons.audiotrack), text: ar ? 'الصوت' : 'Audio'),
-              Tab(icon: const Icon(Icons.subtitles), text: ar ? 'الترجمة' : 'Subtitles'),
-              Tab(icon: const Icon(Icons.tune), text: ar ? 'الفلاتر والأوامر' : 'Filters & Flags'),
-              Tab(icon: const Icon(Icons.image), text: ar ? 'الصور' : 'Images'),
+          ),
+          body: TabBarView(
+            children: [
+              _buildGeneralTab(),
+              _buildVideoTab(),
+              _buildAudioTab(),
+              _buildSubtitlesTab(),
+              _buildFiltersTab(),
+              _buildImagesTab(),
             ],
           ),
+          bottomNavigationBar: _buildBottomBar(),
         ),
-        body: TabBarView(
-          children: [
-            _buildGeneralTab(),
-            _buildVideoTab(),
-            _buildAudioTab(),
-            _buildSubtitlesTab(),
-            _buildFiltersTab(),
-            _buildImagesTab(),
-          ],
-        ),
-        bottomNavigationBar: _buildBottomBar(),
-      ),
       ),
     );
   }
@@ -475,65 +491,87 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           value: format,
           decoration: InputDecoration(labelText: ar ? 'صيغة الإخراج (Format)' : 'Output Format'),
           items: formats.map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))).toList(),
-          onChanged: (v) { if (v != null) { setState(() => format = v); _refreshCommand(); } },
+          onChanged: (v) {
+            if (v != null) {
+              setState(() => format = v);
+              _refreshCommand();
+            }
+          },
         ),
         const SizedBox(height: 16),
-        Card(child: Padding(padding: const EdgeInsets.all(12), child: Text(mediaDetails.isEmpty ? (ar ? 'معلومات الملف ستظهر هنا...' : 'Media details...') : mediaDetails))),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(mediaDetails.isEmpty ? (ar ? 'معلومات الملف ستظهر هنا...' : 'Media details...') : mediaDetails),
+          ),
+        ),
+        if (thumbPath.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          IgnorePointer(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: AspectRatio(
+                aspectRatio: 16 / 9,
+                child: Container(
+                  color: Colors.black,
+                  child: Image.file(File(thumbPath), fit: BoxFit.contain),
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }
 
   List<String> _presetOptionsForCodec(String vc) {
     final low = vc.toLowerCase();
-    if (low.contains("svtav1")) {
-      return ["", "4", "6", "8", "10", "12", "13"];
-    } else if (low.contains("vpx") || low.contains("aom")) {
-      return ["", "1", "2", "4", "6", "7"];
-    } else if (low == "copy" || low.startsWith("none") || low.contains("mediacodec")) {
-      return [""];
-    }
-    return ["", "ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
+    if (low.contains('svtav1')) return ['', '4', '6', '8', '10', '12', '13'];
+    if (low.contains('vpx') || low.contains('aom')) return ['', '1', '2', '4', '6', '7'];
+    if (low == 'copy' || low.startsWith('none') || low.contains('mediacodec') || low.startsWith('prores')) return [''];
+    return ['', 'ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow'];
   }
 
   Widget _buildVideoTab() {
     final codecs = availableVideoCodecs;
+    final vcLow = videoCodec.toLowerCase();
+    final allowHighChroma = !vcLow.contains('svtav1') && !vcLow.contains('mediacodec');
+    final allow10Bit = !vcLow.contains('h264_mediacodec') && !vcLow.contains('libvpx');
+
     final qItems = <MapEntry<String, String>>[
-      MapEntry("", ar ? "افتراضي (Default)" : "Default"),
-      MapEntry("16", ar ? "16 - جودة فائقة (Visually Lossless)" : "16 - Visually Lossless"),
-      MapEntry("20", ar ? "20 - جودة عالية جداً (High Quality)" : "20 - High Quality"),
-      MapEntry("22", ar ? "22 - موصى به (Recommended)" : "22 - Recommended"),
-      MapEntry("24", ar ? "24 - متوازن (Balanced)" : "24 - Balanced"),
-      MapEntry("28", ar ? "28 - مضغوط للويب (Compact)" : "28 - Compact"),
-      MapEntry("32", ar ? "32 - حجم صغير (Small Size)" : "32 - Small Size"),
-      MapEntry("custom", ar ? "✏️ مخصص (Custom)..." : "✏️ Custom..."),
+      MapEntry('', ar ? 'افتراضي (Default)' : 'Default'),
+      MapEntry('16', ar ? '16 - جودة فائقة' : '16 - Visually Lossless'),
+      MapEntry('20', ar ? '20 - جودة عالية جداً' : '20 - High Quality'),
+      MapEntry('22', ar ? '22 - موصى به' : '22 - Recommended'),
+      MapEntry('24', ar ? '24 - متوازن' : '24 - Balanced'),
+      MapEntry('28', ar ? '28 - مضغوط' : '28 - Compact'),
+      MapEntry('32', ar ? '32 - حجم صغير' : '32 - Small Size'),
+      MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
     ];
     final brItems = <MapEntry<String, String>>[
-      MapEntry("", ar ? "تلقائي (Auto)" : "Auto"),
-      const MapEntry("2000k", "2 Mbps (2000k)"),
-      const MapEntry("4000k", "4 Mbps (4000k)"),
-      const MapEntry("6000k", "6 Mbps (6000k)"),
-      const MapEntry("8000k", "8 Mbps (8000k - HD)"),
-      const MapEntry("12000k", "12 Mbps (12000k - FullHD)"),
-      const MapEntry("20000k", "20 Mbps (20000k - 4K)"),
-      MapEntry("custom", ar ? "✏️ مخصص (Custom)..." : "✏️ Custom..."),
+      MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+      const MapEntry('2000k', '2 Mbps (2000k)'),
+      const MapEntry('4000k', '4 Mbps (4000k)'),
+      const MapEntry('6000k', '6 Mbps (6000k)'),
+      const MapEntry('8000k', '8 Mbps (8000k - HD)'),
+      const MapEntry('12000k', '12 Mbps (12000k - FullHD)'),
+      const MapEntry('20000k', '20 Mbps (20000k - 4K)'),
+      MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
     ];
     final pOpts = _presetOptionsForCodec(videoCodec);
     final hasPresets = pOpts.length > 1;
-    if (!pOpts.contains(preset)) preset = "";
+    if (!pOpts.contains(preset)) preset = '';
 
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
         DropdownButtonFormField<String>(
           value: videoCodec,
-          decoration: InputDecoration(labelText: ar ? "ترميز الفيديو (-c:v)" : "Video Codec (-c:v)"),
+          decoration: InputDecoration(labelText: ar ? 'ترميز الفيديو (-c:v)' : 'Video Codec (-c:v)'),
           items: codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
           onChanged: (v) {
             if (v != null) {
-              setState(() {
-                videoCodec = v;
-                preset = "";
-              });
+              setState(() { videoCodec = v; preset = ''; });
               _refreshCommand();
             }
           },
@@ -541,19 +579,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: crfPreset,
-          decoration: InputDecoration(labelText: ar ? "معامل الجودة (CRF / CQ)" : "Quality Factor (CRF / CQ)"),
+          decoration: InputDecoration(labelText: ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor (CRF / CQ)'),
           items: qItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
           onChanged: (v) {
             if (v != null) {
-              setState(() {
-                crfPreset = v;
-                if (v == "custom") {
-                  customCrf = true;
-                } else {
-                  customCrf = false;
-                  crf = v;
-                }
-              });
+              setState(() { crfPreset = v; customCrf = v == 'custom'; if (!customCrf) crf = v; });
               _refreshCommand();
             }
           },
@@ -562,30 +592,19 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           const SizedBox(height: 8),
           TextFormField(
             initialValue: crf,
-            decoration: InputDecoration(labelText: ar ? "أدخل رقم الجودة المخصص (مثال: 19)" : "Custom Quality Value (e.g. 19)"),
+            decoration: InputDecoration(labelText: ar ? 'أدخل رقم الجودة المخصص' : 'Custom Quality Value'),
             keyboardType: TextInputType.number,
-            onChanged: (v) {
-              crf = v;
-              _refreshCommand();
-            },
+            onChanged: (v) { crf = v; _refreshCommand(); },
           ),
         ],
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: vBitratePreset,
-          decoration: InputDecoration(labelText: ar ? "معدل البت (-b:v — مهم لكرت الشاشة)" : "Video Bitrate (-b:v — Key for GPU)"),
+          decoration: InputDecoration(labelText: ar ? 'معدل البت (-b:v — مهم لكرت الشاشة)' : 'Video Bitrate (-b:v)'),
           items: brItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
           onChanged: (v) {
             if (v != null) {
-              setState(() {
-                vBitratePreset = v;
-                if (v == "custom") {
-                  customVBitrate = true;
-                } else {
-                  customVBitrate = false;
-                  vBitrate = v;
-                }
-              });
+              setState(() { vBitratePreset = v; customVBitrate = v == 'custom'; if (!customVBitrate) vBitrate = v; });
               _refreshCommand();
             }
           },
@@ -594,57 +613,49 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           const SizedBox(height: 8),
           TextFormField(
             initialValue: vBitrate,
-            decoration: InputDecoration(labelText: ar ? "أدخل معدل البت المخصص (مثال: 10000k أو 10M)" : "Custom Bitrate (e.g. 10000k or 10M)"),
-            onChanged: (v) {
-              vBitrate = v;
-              _refreshCommand();
-            },
+            decoration: InputDecoration(labelText: ar ? 'أدخل معدل البت (مثال: 10000k)' : 'Custom Bitrate'),
+            onChanged: (v) { vBitrate = v; _refreshCommand(); },
           ),
         ],
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: preset,
-          decoration: InputDecoration(
-            labelText: hasPresets
-                ? (ar ? "سرعة الضغط (-preset)" : "Encoding Speed (-preset)")
-                : (ar ? "السرعة (غير متاحة لهذا الترميز)" : "Speed (N/A for this codec)"),
-          ),
-          items: pOpts
-              .map((p) => DropdownMenuItem(
-                    value: p,
-                    child: Text(p.isEmpty ? (ar ? "افتراضي (Default)" : "Default") : p),
-                  ))
-              .toList(),
-          onChanged: hasPresets
-              ? (v) {
-                  if (v != null) {
-                    setState(() => preset = v);
-                    _refreshCommand();
-                  }
-                }
-              : null,
+          decoration: InputDecoration(labelText: hasPresets ? (ar ? 'سرعة الضغط (-preset)' : 'Speed') : (ar ? 'السرعة (غير متاحة)' : 'Speed (N/A)')),
+          items: pOpts.map((p) => DropdownMenuItem(value: p, child: Text(p.isEmpty ? (ar ? 'افتراضي' : 'Default') : p))).toList(),
+          onChanged: hasPresets ? (v) { if (v != null) { setState(() => preset = v); _refreshCommand(); } } : null,
         ),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(child: DropdownButtonFormField<String>(
-            value: bitDepth,
-            decoration: InputDecoration(labelText: ar ? "عمق الألوان" : "Color Depth"),
-            items: const [DropdownMenuItem(value: "8", child: Text("8-bit")), DropdownMenuItem(value: "10", child: Text("10-bit (HDR/Pro)"))],
-            onChanged: (v) { if (v != null) { setState(() => bitDepth = v); _refreshCommand(); } },
-          )),
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              value: bitDepth,
+              decoration: InputDecoration(labelText: ar ? 'عمق الألوان' : 'Color Depth'),
+              items: [
+                const DropdownMenuItem(value: '8', child: Text('8-bit')),
+                DropdownMenuItem(value: '10', enabled: allow10Bit, child: Text('10-bit', style: TextStyle(color: allow10Bit ? null : Colors.grey))),
+              ],
+              onChanged: (v) { if (v != null && (v != '10' || allow10Bit)) { setState(() => bitDepth = v); _refreshCommand(); } },
+            ),
+          ),
           const SizedBox(width: 12),
-          Expanded(child: DropdownButtonFormField<String>(
-            value: chroma,
-            decoration: InputDecoration(labelText: ar ? "تنسيق البكسل" : "Chroma"),
-            items: const [DropdownMenuItem(value: "420", child: Text("4:2:0")), DropdownMenuItem(value: "422", child: Text("4:2:2")), DropdownMenuItem(value: "444", child: Text("4:4:4"))],
-            onChanged: (v) { if (v != null) { setState(() => chroma = v); _refreshCommand(); } },
-          )),
+          Expanded(
+            child: DropdownButtonFormField<String>(
+              value: chroma,
+              decoration: InputDecoration(labelText: ar ? 'تنسيق البكسل' : 'Chroma'),
+              items: [
+                const DropdownMenuItem(value: '420', child: Text('4:2:0')),
+                DropdownMenuItem(value: '422', enabled: allowHighChroma, child: Text('4:2:2', style: TextStyle(color: allowHighChroma ? null : Colors.grey))),
+                DropdownMenuItem(value: '444', enabled: allowHighChroma, child: Text('4:4:4', style: TextStyle(color: allowHighChroma ? null : Colors.grey))),
+              ],
+              onChanged: (v) { if (v != null && (v == '420' || allowHighChroma)) { setState(() => chroma = v); _refreshCommand(); } },
+            ),
+          ),
         ]),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? "بداية القص (-ss)" : "Trim Start", hintText: "00:00:10"), onChanged: (v) { trimStart = v; _refreshCommand(); })),
+          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'بداية القص (-ss)' : 'Trim Start', hintText: '00:00:10'), onChanged: (v) { trimStart = v; _refreshCommand(); })),
           const SizedBox(width: 12),
-          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? "نهاية القص (-to)" : "Trim End", hintText: "00:01:00"), onChanged: (v) { trimEnd = v; _refreshCommand(); })),
+          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'نهاية القص (-to)' : 'Trim End', hintText: '00:01:00'), onChanged: (v) { trimEnd = v; _refreshCommand(); })),
         ]),
       ],
     );
@@ -657,31 +668,27 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       children: [
         DropdownButtonFormField<String>(
           value: audioCodec,
-          decoration: InputDecoration(labelText: ar ? 'ترميز الصوت (-c:a)' : 'Audio Codec (-c:a)'),
+          decoration: InputDecoration(labelText: ar ? 'ترميز الصوت (-c:a)' : 'Audio Codec'),
           items: aCodecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
           onChanged: (v) { if (v != null) { setState(() => audioCodec = v); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
         DropdownButtonFormField<String>(
           value: audioChannels,
-          decoration: InputDecoration(labelText: ar ? 'القنوات الصوتية (Surround)' : 'Audio Channels'),
+          decoration: InputDecoration(labelText: ar ? 'القنوات الصوتية' : 'Audio Channels'),
           items: [
-            DropdownMenuItem(value: '', child: Text(ar ? 'الأصلية (Original)' : 'Original')),
+            DropdownMenuItem(value: '', child: Text(ar ? 'الأصلية' : 'Original')),
             const DropdownMenuItem(value: '1', child: Text('Mono (1.0)')),
             const DropdownMenuItem(value: '2', child: Text('Stereo (2.0)')),
-            const DropdownMenuItem(value: '6', child: Text('5.1 Surround (6ch)')),
-            const DropdownMenuItem(value: '6.1', child: Text('6.1 Surround (7ch)')),
-            const DropdownMenuItem(value: '8', child: Text('7.1 Surround (8ch)')),
+            const DropdownMenuItem(value: '6', child: Text('5.1 Surround')),
+            const DropdownMenuItem(value: '6.1', child: Text('6.1 Surround')),
+            const DropdownMenuItem(value: '8', child: Text('7.1 Surround')),
           ],
           onChanged: (v) { if (v != null) { setState(() => audioChannels = v); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
         TextFormField(initialValue: audioBitrate, decoration: InputDecoration(labelText: ar ? 'معدل البت (-b:a)' : 'Audio Bitrate'), onChanged: (v) { audioBitrate = v; _refreshCommand(); }),
-        SwitchListTile(
-          title: Text(ar ? 'تطبيع مستوى الصوت الذكي (EBU R128)' : 'Loudness Normalization'),
-          value: loudnorm,
-          onChanged: (v) { setState(() => loudnorm = v); _refreshCommand(); },
-        ),
+        SwitchListTile(title: Text(ar ? 'تطبيع مستوى الصوت (loudnorm)' : 'Loudness Normalization'), value: loudnorm, onChanged: (v) { setState(() => loudnorm = v); _refreshCommand(); }),
       ],
     );
   }
@@ -786,7 +793,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           mainAxisSize: MainAxisSize.min,
           children: [
             if (warnings.isNotEmpty)
-              Padding(padding: const EdgeInsets.only(bottom: 6), child: Text(warnings.join('\n'), style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withOpacity(0.15),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orangeAccent.withOpacity(0.5)),
+                ),
+                child: Text(warnings.join('\n'), style: const TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+              ),
             Row(children: [
               Expanded(child: TextField(controller: cmdCtrl, style: const TextStyle(fontFamily: 'monospace', fontSize: 12), decoration: InputDecoration(isDense: true, labelText: ar ? 'الأمر النهائي' : 'Final Command', border: const OutlineInputBorder()))),
               IconButton(icon: const Icon(Icons.copy), onPressed: () => Clipboard.setData(ClipboardData(text: cmdCtrl.text))),

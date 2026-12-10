@@ -194,7 +194,15 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         }
 
         let ev = req.extra_video_args.trim();
-        if vc_low != "copy" && !ev.contains("-pix_fmt") {
+        if vc_low.starts_with("prores") {
+            if !ev.contains("-profile") {
+                args.extend(["-profile:v".into(), "3".into()]);
+            }
+            if !ev.contains("-pix_fmt") {
+                let pf = if req.chroma == "444" { "yuva444p10le" } else { "yuv422p10le" };
+                args.extend(["-pix_fmt".into(), pf.into()]);
+            }
+        } else if vc_low != "copy" && !ev.contains("-pix_fmt") {
             let sub = match req.chroma.as_str() {
                 "422" => "422",
                 "444" => "444",
