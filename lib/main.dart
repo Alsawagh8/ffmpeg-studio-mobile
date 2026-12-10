@@ -129,6 +129,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   double progress = 0.0;
   double mediaDurationSec = 0.0;
   String statusText = '';
+  int _resetKey = 0;
+  String _lastFullLog = '';
 
   bool get ar => widget.isArabic;
 
@@ -140,6 +142,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     _requestStoragePermissions();
     _detectAvailableEncoders();
     statusText = ar ? 'جاهز للعمل' : 'Ready';
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.detached) {
+      _cleanTempCache(keepThumb: false);
+    }
   }
 
   @override
@@ -161,14 +170,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   Future<void> _cleanTempCache({bool keepThumb = true}) async {
     if (keepThumb) return;
-    try {
-      final tmp = await getTemporaryDirectory();
-      if (await tmp.exists()) {
-        await for (final entity in tmp.list()) {
-          await entity.delete(recursive: true);
+    final dirs = <Directory>[];
+    try { dirs.add(await getTemporaryDirectory()); } catch (_) {}
+    try { dirs.add(await getApplicationCacheDirectory()); } catch (_) {}
+    for (final d in dirs) {
+      try {
+        if (await d.exists()) {
+          await for (final entity in d.list()) {
+            try { await entity.delete(recursive: true); } catch (_) {}
+          }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
   }
 
   Future<void> _detectAvailableEncoders() async {
@@ -249,10 +262,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       loudnorm = false;
       subPath = '';
       subMode = 0;
+      subSize = '';
+      subColor = '';
+      subDelay = '';
+      subLang = 'ara';
       vfChain = '';
       afChain = '';
       extraGlobal = '';
       extraVideo = '';
+      imgFormat = 'avif';
+      imgQuality = 85;
+      _lastFullLog = '';
+      _resetKey++;
       cmdCtrl.clear();
       warnings = [];
       progress = 0.0;
@@ -400,27 +421,50 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     }
   }
 
-  void _showErrorDialog(String details) {
+  String _extractSmartError(String fullLog) {
+    final lines = fullLog.split('\n').where((l) => l.trim().isNotEmpty).toList();
+    final errLines = lines.where((l) {
+      final low = l.toLowerCase();
+      return low.contains('error') || low.contains('invalid') || low.contains('failed') || low.contains('cannot') || low.contains('not supported') || low.contains('unknown');
+    }).toList();
+    if (errLines.isNotEmpty) {
+      return errLines.length > 10 ? errLines.sublist(errLines.length - 10).join('\n') : errLines.join('\n');
+    }
+    return lines.length > 12 ? lines.sublist(lines.length - 12).join('\n') : lines.join('\n');
+  }
+
+  void _showErrorDialog(String details, {bool isFullLog = false}) {
     if (!mounted) return;
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        icon: const Icon(Icons.error_outline, color: Colors.redAccent, size: 40),
-        title: Text(ar ? 'خطأ في المعالجة' : 'Encoding Error'),
-        content: SingleChildScrollView(
-          child: SelectableText(
-            details.trim().isEmpty ? (ar ? 'فشلت عملية FFmpeg.' : 'FFmpeg process failed.') : details.trim(),
-            style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        icon: Icon(isFullLog ? Icons.terminal : Icons.error_outline, color: isFullLog ? Colors.blueAccent : Colors.redAccent, size: 36),
+        title: Text(isFullLog ? (ar ? 'سجل FFmpeg الكامل' : 'Full FFmpeg Log') : (ar ? 'خطأ في المعالجة' : 'Encoding Error')),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: SelectableText(
+              details.trim().isEmpty ? (ar ? 'لا توجد سجلات متاحة حالياً.' : 'No logs available.') : details.trim(),
+              style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
+            ),
           ),
         ),
         actions: [
+          if (!isFullLog && _lastFullLog.isNotEmpty)
+            TextButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                _showErrorDialog(_lastFullLog, isFullLog: true);
+              },
+              child: Text(ar ? 'السجل الكامل' : 'Full Log'),
+            ),
           TextButton.icon(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: details));
               Navigator.of(ctx).pop();
             },
             icon: const Icon(Icons.copy),
-            label: Text(ar ? 'نسخ الخطأ' : 'Copy'),
+            label: Text(ar ? 'نسخ' : 'Copy'),
           ),
           FilledButton(onPressed: () => Navigator.of(ctx).pop(), child: Text(ar ? 'إغلاق' : 'Close')),
         ],
@@ -484,7 +528,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
     });
 
-    final useEmbedded = cmd.contains('libsvtav1') || cmd.toLowerCase().endsWith('.webp"') || cmd.toLowerCase().endsWith('.webp');
+    final useEmbedded = cmd.contains('libsvtav1') || cmd.contains('libx265') || cmd.toLowerCase().endsWith('.webp"') || cmd.toLowerCase().endsWith('.webp');
     if (useEmbedded) {
       final binPath = await _findEmbeddedFfmpegBin();
       if (binPath != null) {
@@ -508,13 +552,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           if (_cancelRequested) {
             statusText = ar ? '⏹️ تم إيقاف التحويل بنظافة (q).' : '⏹️ Stopped cleanly (q).';
           } else if (code == 0) {
+            _lastFullLog = logBuf.toString();
             progress = 1.0;
             statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!';
           } else {
             statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.';
-            final lines = logBuf.toString().split('\n').where((l) => l.trim().isNotEmpty).toList();
-            final tail = lines.length > 8 ? lines.sublist(lines.length - 8).join('\n') : lines.join('\n');
-            _showErrorDialog(tail);
+            _lastFullLog = logBuf.toString();
+            _showErrorDialog(_extractSmartError(_lastFullLog));
           }
         });
         return;
@@ -531,15 +575,15 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         setState(() {
           isRunning = false;
           if (ReturnCode.isSuccess(rc)) {
+            _lastFullLog = logs;
             progress = 1.0;
             statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!';
           } else if (ReturnCode.isCancel(rc)) {
             statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding cancelled.';
           } else {
             statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.';
-            final lines = logs.split('\n').where((l) => l.trim().isNotEmpty).toList();
-            final tail = lines.length > 8 ? lines.sublist(lines.length - 8).join('\n') : lines.join('\n');
-            _showErrorDialog(tail);
+            _lastFullLog = logs;
+            _showErrorDialog(_extractSmartError(_lastFullLog));
           }
         });
       },
@@ -587,11 +631,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         SystemNavigator.pop();
       },
       child: DefaultTabController(
+        key: ValueKey(_resetKey),
         length: 6,
         child: Scaffold(
           appBar: AppBar(
             title: const Text('FFmpeg Studio', style: TextStyle(fontWeight: FontWeight.bold)),
             actions: [
+              IconButton(icon: const Icon(Icons.receipt_long), onPressed: () => _showErrorDialog(_lastFullLog, isFullLog: true), tooltip: ar ? 'سجل العمليات' : 'Logs'),
               IconButton(icon: const Icon(Icons.refresh), onPressed: _resetAllFields, tooltip: ar ? 'إعادة ضبط' : 'Reset'),
               IconButton(icon: const Icon(Icons.brightness_6), onPressed: widget.onToggleTheme),
               TextButton(onPressed: widget.onToggleLang, child: Text(ar ? 'EN' : 'عربي', style: const TextStyle(fontWeight: FontWeight.bold))),
@@ -977,7 +1023,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     } else if (imgFormat == 'avif') {
       final crfVal = (63 - (imgQuality * 0.5)).round().clamp(12, 55);
       if (availableVideoCodecs.contains('libsvtav1')) {
-        vArgs = '-c:v libsvtav1 -crf $crfVal -preset 6 -frames:v 1';
+        vArgs = '-vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -pix_fmt yuv420p -c:v libsvtav1 -crf $crfVal -preset 6 -frames:v 1';
       } else {
         vArgs = '-c:v libaom-av1 -crf $crfVal -still-picture 1';
       }
