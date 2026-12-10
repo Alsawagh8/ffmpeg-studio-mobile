@@ -114,6 +114,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
+  FFmpegSession? _activeSession;
   double progress = 0.0;
   double mediaDurationSec = 0.0;
   String statusText = '';
@@ -394,7 +395,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       progress = 0.0;
       statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
     });
-    await FFmpegKit.executeAsync(
+    _activeSession = await FFmpegKit.executeAsync(
       cmd,
       onComplete: (session) async {
         final rc = session.getReturnCode();
@@ -434,7 +435,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        if (isRunning) await FFmpegKit.cancelAll();
+        if (isRunning) await _activeSession?.cancel();
         await _cleanTempCache();
         _resetAllFields();
         SystemNavigator.pop();
@@ -817,7 +818,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             Row(children: [
               FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
               const SizedBox(width: 8),
-              OutlinedButton.icon(onPressed: isRunning ? () => FFmpegKit.cancelAll() : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
+              OutlinedButton.icon(onPressed: isRunning ? () => _activeSession?.cancel() : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
               const Spacer(),
               Flexible(child: Text(statusText, overflow: TextOverflow.ellipsis)),
             ]),
