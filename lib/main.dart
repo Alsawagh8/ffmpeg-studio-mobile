@@ -118,7 +118,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String afChain = '';
   String extraGlobal = '';
   String extraVideo = '';
-  String imgFormat = 'webp';
+  String imgFormat = 'avif';
   double imgQuality = 85;
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
@@ -354,13 +354,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final res = await FilePicker.platform.pickFiles(type: FileType.any);
     if (res != null && res.files.single.path != null) {
       final pickedPath = res.files.single.path!;
-      await _cleanTempCache(keepThumb: false);
       final sup = await getApplicationSupportDirectory();
       final mediaDir = Directory('${sup.path}/active_media');
       if (!await mediaDir.exists()) await mediaDir.create(recursive: true);
       final fileName = pickedPath.split('/').last;
       final safePath = '${mediaDir.path}/$fileName';
       await File(pickedPath).copy(safePath);
+      inputPath = safePath;
+      await _cleanTempCache(keepThumb: false);
 
       setState(() {
         inputPath = safePath;
@@ -886,34 +887,85 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
+  Future<void> _prepareImageCommand() async {
+    if (inputPath.isEmpty) return;
+    Directory dir = Platform.isAndroid
+        ? Directory('/storage/emulated/0/Download/FFmpegStudio')
+        : await getApplicationDocumentsDirectory();
+    if (!await dir.exists()) await dir.create(recursive: true);
+    final base = inputPath.split('/').last.replaceAll(RegExp(r'\.[^.]+\$'), '');
+    final out = '${dir.path}/${base}_studio.$imgFormat';
+    String vArgs;
+    if (imgFormat == 'avif') {
+      final crfVal = (63 - (imgQuality * 0.5)).round().clamp(12, 55);
+      vArgs = '-c:v libsvtav1 -crf $crfVal -preset 6 -still-picture 1';
+    } else if (imgFormat == 'jpg') {
+      final qVal = (31 - (imgQuality * 0.29)).round().clamp(2, 31);
+      vArgs = '-c:v mjpeg -q:v $qVal';
+    } else {
+      vArgs = '-c:v png';
+    }
+    setState(() {
+      cmdCtrl.text = 'ffmpeg -y -i "$inputPath" $vArgs "$out"';
+      statusText = ar ? 'جاهز — اضغط بدء التحويل' : 'Ready — press Start';
+    });
+  }
+
   Widget _buildImagesTab() {
+    final cleanImgName = inputPath.isEmpty ? '' : inputPath.split('/').last;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        DropdownButtonFormField<String>(
-          value: imgFormat,
-          decoration: InputDecoration(labelText: ar ? 'صيغة الصورة' : 'Image Format'),
-          items: const [
-            DropdownMenuItem(value: 'webp', child: Text('WebP')),
-            DropdownMenuItem(value: 'avif', child: Text('AVIF')),
-            DropdownMenuItem(value: 'jpg', child: Text('JPEG')),
-            DropdownMenuItem(value: 'png', child: Text('PNG')),
-          ],
-          onChanged: (v) { if (v != null) setState(() => imgFormat = v); },
-        ),
-        const SizedBox(height: 16),
         FilledButton.icon(
           onPressed: () async {
             final res = await FilePicker.platform.pickFiles(type: FileType.image);
             if (res != null && res.files.single.path != null) {
-              final inp = res.files.single.path!;
-              final out = '${inp.replaceAll(RegExp(r'\.[^.]+$'), '')}_studio.$imgFormat';
-              setState(() => cmdCtrl.text = 'ffmpeg -y -i "$inp" -q:v ${imgQuality.toInt()} "$out"');
-              await _startEncoding();
+              final pickedPath = res.files.single.path!;
+              final sup = await getApplicationSupportDirectory();
+              final mediaDir = Directory('${sup.path}/active_media');
+              if (!await mediaDir.exists()) await mediaDir.create(recursive: true);
+              final safePath = '${mediaDir.path}/${pickedPath.split('/').last}';
+              await File(pickedPath).copy(safePath);
+              setState(() => inputPath = safePath);
+              await _cleanTempCache(keepThumb: false);
+              await _prepareImageCommand();
             }
           },
-          icon: const Icon(Icons.auto_fix_high),
-          label: Text(ar ? 'اختر صورة وحوّلها فوراً' : 'Pick & Convert Image Now'),
+          icon: const Icon(Icons.image_search),
+          label: Text(ar ? 'اختر صورة' : 'Select Image'),
+        ),
+        if (cleanImgName.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Center(child: Text(cleanImgName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
+        ],
+        const SizedBox(height: 16),
+        DropdownButtonFormField<String>(
+          value: imgFormat,
+          decoration: InputDecoration(labelText: ar ? 'صيغة الصورة' : 'Image Format'),
+          items: const [
+            DropdownMenuItem(value: 'avif', child: Text('AVIF (ضغط حديث فائق)')),
+            DropdownMenuItem(value: 'jpg', child: Text('JPEG (JPG)')),
+            DropdownMenuItem(value: 'png', child: Text('PNG (بدون فقدان)')),
+          ],
+          onChanged: (v) async {
+            if (v != null) {
+              setState(() => imgFormat = v);
+              await _prepareImageCommand();
+            }
+          },
+        ),
+        const SizedBox(height: 16),
+        Text('${ar ? "جودة الصورة" : "Image Quality"}: ${imgQuality.toInt()}%'),
+        Slider(
+          value: imgQuality,
+          min: 10,
+          max: 100,
+          divisions: 18,
+          label: '${imgQuality.toInt()}%',
+          onChanged: (v) async {
+            setState(() => imgQuality = v);
+            await _prepareImageCommand();
+          },
         ),
       ],
     );
