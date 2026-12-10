@@ -43,8 +43,10 @@ jobs:
 
       - name: Configure Android SDK 36 & MinSDK 24
         run: |
-          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 24/' android/app/build.gradle.kts || true
+          sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/' android/app/build.gradle.kts || true
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts || true
+          echo "ffmpegKitExtendedBundle=full" >> android/gradle.properties
+          echo "ffmpegKitExtendedLicense=gpl" >> android/gradle.properties
 
       - name: Build Release APK & AppBundle (AAB)
         run: |
