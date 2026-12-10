@@ -119,7 +119,19 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _cleanTempCache();
     statusText = ar ? 'جاهز للعمل' : 'Ready';
+  }
+
+  Future<void> _cleanTempCache() async {
+    try {
+      final tmp = await getTemporaryDirectory();
+      if (await tmp.exists()) {
+        await for (final entity in tmp.list()) {
+          await entity.delete(recursive: true);
+        }
+      }
+    } catch (_) {}
   }
 
   @override
@@ -279,6 +291,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       cmd,
       (session) async {
         final rc = await session.getReturnCode();
+        await _cleanTempCache();
         setState(() {
           isRunning = false;
           if (ReturnCode.isSuccess(rc)) {
