@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:ffmpeg_kit_extended_flutter/ffmpeg_kit_extended_flutter.dart';
 import 'rust_bridge.dart';
@@ -83,6 +84,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     'prores_ks (Standard - 2)',
     'prores_ks (HQ - 3)',
     'prores_ks (4444 - 4)',
+    'prores',
+    'prores_aw',
     'none',
   ];
   String crf = '';
@@ -132,6 +135,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _cleanTempCache(keepThumb: false);
+    _requestStoragePermissions();
     _detectAvailableEncoders();
     statusText = ar ? 'جاهز للعمل' : 'Ready';
   }
@@ -141,6 +145,16 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     WidgetsBinding.instance.removeObserver(this);
     cmdCtrl.dispose();
     super.dispose();
+  }
+
+  Future<void> _requestStoragePermissions() async {
+    if (!Platform.isAndroid) return;
+    try {
+      if (!await Permission.manageExternalStorage.isGranted) {
+        await Permission.manageExternalStorage.request();
+      }
+      await [Permission.storage, Permission.videos, Permission.audio, Permission.photos].request();
+    } catch (_) {}
   }
 
   Future<void> _cleanTempCache({bool keepThumb = true}) async {
@@ -168,6 +182,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         'libx264',
         'libvpx-vp9',
         'prores_ks',
+        'prores',
+        'prores_aw',
         'libaom-av1',
       ];
       final found = <String>['copy'];
@@ -180,6 +196,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               'prores_ks (Standard - 2)',
               'prores_ks (HQ - 3)',
               'prores_ks (4444 - 4)',
+    'prores',
+    'prores_aw',
             ]);
           } else {
             found.add(c.endsWith('_mediacodec') ? '$c (GPU)' : c);
@@ -334,35 +352,44 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         thumbPath = '';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
-      final pSession = FFprobeKit.execute('-v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height -of default=noprint_wrappers=1 "$path"');
-      final pOut = pSession.getLogs() ?? '';
-      bool hasVideo = pOut.contains('codec_type=video');
-      double dur = 0.0;
-      double szMb = 0.0;
-      final streamLines = <String>[];
-      for (final line in pOut.split('\n')) {
-        if (line.startsWith('duration=')) dur = double.tryParse(line.substring(9)) ?? 0.0;
-        if (line.startsWith('size=')) szMb = (double.tryParse(line.substring(5)) ?? 0.0) / 1048576.0;
-        if (line.startsWith('codec_name=')) streamLines.add('• ${line.substring(11)}');
-      }
-      final lines = <String>[
-        '${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}',
-        ...streamLines,
-      ];
-      setState(() {
-        mediaDurationSec = dur;
-        mediaDetails = lines.join('\n');
-      });
-      if (hasVideo) {
-        final tmp = await getTemporaryDirectory();
-        final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
-        final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
-        FFmpegKit.execute('-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"');
-        if (await File(outThumb).exists() && mounted) {
-          setState(() => thumbPath = outThumb);
-        }
-      }
       await _refreshCommand();
+      final pLog = StringBuffer();
+      await FFprobeKit.executeAsync(
+        '-v error -show_entries format=duration,size -show_entries stream=codec_type,codec_name,width,height -of default=noprint_wrappers=1 "$path"',
+        onLog: (log) => pLog.writeln(log.message),
+        onComplete: (pSession) async {
+          final pOut = pLog.toString().isNotEmpty ? pLog.toString() : (pSession.getLogs() ?? '');
+          final bool hasVideo = pOut.contains('codec_type=video');
+          double dur = 0.0;
+          double szMb = (await File(path).length()) / 1048576.0;
+          final streamLines = <String>[];
+          for (final line in pOut.split('\n')) {
+            if (line.startsWith('duration=')) dur = double.tryParse(line.substring(9).trim()) ?? 0.0;
+            if (line.startsWith('codec_name=')) streamLines.add('• ${line.substring(11).trim()}');
+          }
+          if (!mounted) return;
+          setState(() {
+            mediaDurationSec = dur;
+            mediaDetails = [
+              '${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}',
+              ...streamLines,
+            ].join('\n');
+          });
+          if (hasVideo) {
+            final tmp = await getTemporaryDirectory();
+            final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
+            final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
+            await FFmpegKit.executeAsync(
+              '-y -ss $seekSec -i "$path" -frames:v 1 -q:v 4 "$outThumb"',
+              onComplete: (_) async {
+                if (await File(outThumb).exists() && mounted) {
+                  setState(() => thumbPath = outThumb);
+                }
+              },
+            );
+          }
+        },
+      );
     }
   }
 
