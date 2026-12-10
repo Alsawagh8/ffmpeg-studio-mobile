@@ -47,6 +47,8 @@ jobs:
 
       - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
         if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update && sudo apt-get install -y nasm yasm cmake ninja-build pkg-config autoconf automake libtool
           export NDK=$(ls -d /usr/local/lib/android/sdk/ndk/* | sort -V | tail -n 1)
