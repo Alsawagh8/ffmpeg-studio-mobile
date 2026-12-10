@@ -114,6 +114,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
+  FFmpegSession? _activeSession;
   double progress = 0.0;
   double mediaDurationSec = 0.0;
   String statusText = '';
@@ -395,7 +396,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
     });
     final logBuf = StringBuffer();
-    FFmpegKit.executeAsync(
+    _activeSession = FFmpegKit.executeAsync(
       cmd,
       onComplete: (session) async {
         final rc = session.getReturnCode();
