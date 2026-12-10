@@ -69,7 +69,7 @@ jobs:
           ninja -C SVT-AV1/build install
 
           gh repo clone webmproject/libwebp libwebp -- --depth 1 --branch v1.4.0
-          cmake -S libwebp -B libwebp/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF             -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF             -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF             -DCMAKE_BUILD_TYPE=Release
+          export ANDROID_NDK=$NDK && cmake -S libwebp -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DANDROID_NDK=$NDK -B libwebp/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF             -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF             -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF             -DCMAKE_BUILD_TYPE=Release
           ninja -C libwebp/build install
 
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
