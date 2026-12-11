@@ -681,12 +681,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         final proc = await Process.start(binPath, _splitArgs(cmd), environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
         proc.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
-          logBuf.writeln(chunk);
-          final m = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').firstMatch(chunk);
-          if (m != null && mediaDurationSec > 0 && mounted && !_cancelRequested) {
+          logBuf.write(chunk);
+          final matches = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(chunk).toList();
+          if (matches.isNotEmpty && mediaDurationSec > 0 && mounted && !_cancelRequested) {
+            final m = matches.last;
             final sec = (int.parse(m.group(1)!) * 3600) + (int.parse(m.group(2)!) * 60) + (double.tryParse(m.group(3)!) ?? 0.0);
             final r = (sec / mediaDurationSec).clamp(0.0, 1.0);
-            setState(() { progress = r; statusText = '${(r * 100).toStringAsFixed(1)}%'; });
+            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            if (nowMs - _lastUiTick > 250 || r >= 0.99) {
+              _lastUiTick = nowMs;
+              setState(() { progress = r; statusText = '${(r * 100).toStringAsFixed(1)}%'; });
+            }
           }
         });
         final code = await proc.exitCode;
@@ -889,7 +894,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   List<String> _presetOptionsForCodec(String vc) {
     final low = vc.toLowerCase();
-    if (low.contains('svtav1')) return ['', '4', '6', '8', '10', '12', '13'];
+    if (low.contains('svtav1')) return ['', '3', '4', '5', '6', '8', '10', '12', '13'];
     if (low.contains('vpx') || low.contains('aom')) return ['', '1', '2', '4', '6', '7'];
     if (low == 'copy' || low.startsWith('none') || low.contains('mediacodec') || low.startsWith('prores')) return [''];
     return ['', 'ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow'];
