@@ -476,8 +476,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                 (double.tryParse(durMatch.group(3)!) ?? 0.0);
           }
           final streamLines = <String>[];
-          for (final m in RegExp(r'Stream #\d+:\d+[^:]*: (Video|Audio|Subtitle): ([^\n]+)').allMatches(pOut)) {
-            streamLines.add('• ${m.group(1)}: ${(m.group(2) ?? '').trim()}');
+          for (final rawLine in pOut.split('\n')) {
+            final line = rawLine.trim();
+            if (line.startsWith('Stream #')) {
+              if (line.contains(': Video:')) {
+                streamLines.add('🎬 Video: ${line.split(': Video:').last.trim()}');
+              } else if (line.contains(': Audio:')) {
+                streamLines.add('🎵 Audio: ${line.split(': Audio:').last.trim()}');
+              } else if (line.contains(': Subtitle:')) {
+                streamLines.add('💬 Subtitle: ${line.split(': Subtitle:').last.trim()}');
+              }
+            }
           }
           if (!mounted) return;
           setState(() {
