@@ -397,6 +397,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             : '⚠️ ProRes requires MOV or MKV container (${format.toUpperCase()} is incompatible).');
       }
     }
+    if (vfChain.contains("smpte2084") && !vfChain.contains("tonemap") && bitDepth != "10") {
+      w.add(ar
+          ? "⚠️ فلتر HDR10 يتطلب اختيار عمق الألوان 10-bit من تبويب الفيديو لضمان دقة الألوان."
+          : "⚠️ HDR10 filter requires 10-bit color depth in the Video tab for accurate colors.");
+    }
     return w;
   }
 
@@ -471,7 +476,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                 (double.tryParse(durMatch.group(3)!) ?? 0.0);
           }
           final streamLines = <String>[];
-          for (final m in RegExp(r'Stream #[^\n]+?: (Video|Audio|Subtitle): ([^\n]+)').allMatches(pOut)) {
+          for (final m in RegExp(r'Stream #\d+:\d+[^:]*: (Video|Audio|Subtitle): ([^\n]+)').allMatches(pOut)) {
             streamLines.add('• ${m.group(1)}: ${(m.group(2) ?? '').trim()}');
           }
           if (!mounted) return;
@@ -802,14 +807,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           },
         ),
         const SizedBox(height: 16),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Text(mediaDetails.isEmpty ? (ar ? 'معلومات الملف ستظهر هنا...' : 'Media details...') : mediaDetails),
-          ),
-        ),
         if (thumbPath.isNotEmpty) ...[
-          const SizedBox(height: 12),
           IgnorePointer(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -822,7 +820,20 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               ),
             ),
           ),
+          const SizedBox(height: 12),
         ],
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Directionality(
+              textDirection: mediaDetails.isEmpty ? (ar ? TextDirection.rtl : TextDirection.ltr) : TextDirection.ltr,
+              child: Text(
+                mediaDetails.isEmpty ? (ar ? 'معلومات الملف ستظهر هنا...' : 'Media details...') : mediaDetails,
+                style: const TextStyle(fontSize: 12.5, height: 1.5),
+              ),
+            ),
+          ),
+        ),
       ],
     );
   }
@@ -948,11 +959,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               value: bitDepth,
               labelText: ar ? 'عمق الألوان' : 'Color Depth',
               items: [
-                const DropdownMenuItem(value: '8', child: Text('8-bit')),
+                const DropdownMenuItem(value: '8', child: Text('\u200E8-bit')),
                 DropdownMenuItem(
                   value: '10',
                   enabled: allow10Bit,
-                  child: Text(allow10Bit ? '10-bit (HDR/Pro)' : (ar ? '10-bit (غير مدعوم)' : '10-bit (N/A)'), style: TextStyle(color: allow10Bit ? null : Colors.grey)),
+                  child: Text(allow10Bit ? '\u200E10-bit (HDR/Pro)' : (ar ? '\u200E10-bit (غير مدعوم)' : '\u200E10-bit (N/A)'), style: TextStyle(color: allow10Bit ? null : Colors.grey)),
                 ),
               ],
               onChanged: (v) { if (v != null && (v != '10' || allow10Bit)) { setState(() => bitDepth = v); _refreshCommand(); } },
