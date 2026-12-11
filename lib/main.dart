@@ -192,6 +192,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   List<String> audioTracks = [];
   Set<int> selectedAudioTracks = {};
   bool showAudioTracksPanel = false;
+  bool showSubTracksDropdown = false;
   bool audioSelectSpecificMode = false;
   List<String> subTracks = [];
   String embeddedSubMode = 'default';
@@ -513,7 +514,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           }
           audioTracks = foundAudio;
           selectedAudioTracks = {};
-          subTracks = foundSubs; selectedSubTracks = {};
+          subTracks = foundSubs; selectedSubTracks = {}; showSubTracksDropdown = foundSubs.isNotEmpty;
           embeddedSubMode = 'default';
           embeddedSubIndex = 0; selectedSubTracks = {};
           for (final rawLine in pOut.split('\n')) {
@@ -1204,8 +1205,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         ]),
         if (subTracks.isNotEmpty) ...[
           const SizedBox(height: 12),
-          LayoutBuilder(
-            builder: (context, constraints) {
+          Builder(
+            builder: (context) {
               final isDark = Theme.of(context).brightness == Brightness.dark;
               final summary = embeddedSubMode == 'none'
                   ? (ar ? 'تم إلغاء جميع الترجمات' : 'All subtitles removed')
@@ -1214,54 +1215,66 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                       : selectedSubTracks.length == subTracks.length && subTracks.length > 1
                           ? (ar ? 'كل التراكات (${subTracks.length})' : 'All Tracks (${subTracks.length})')
                           : (selectedSubTracks.toList()..sort()).map((i) => subTracks[i]).join(' ، ');
-              return PopupMenuButton<int>(
-                constraints: BoxConstraints(minWidth: constraints.maxWidth, maxWidth: constraints.maxWidth, maxHeight: 280),
-                offset: const Offset(0, 56),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-                color: isDark ? const Color(0xFF1E1E28) : Colors.white,
-                elevation: 6,
-                itemBuilder: (ctx) => List.generate(subTracks.length, (i) => PopupMenuItem<int>(
-                  value: i,
-                  enabled: false,
-                  padding: EdgeInsets.zero,
-                  child: StatefulBuilder(builder: (itemCtx, setItemState) {
-                    final sel = selectedSubTracks.contains(i);
-                    return InkWell(
-                      onTap: () {
-                        setState(() {
-                          sel ? selectedSubTracks.remove(i) : selectedSubTracks.add(i);
-                          embeddedSubMode = selectedSubTracks.isEmpty ? 'default' : 'custom';
-                        });
-                        setItemState(() {});
-                        _refreshCommand();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                        child: Row(children: [
-                          Container(
-                            width: 22, height: 22,
-                            decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: sel ? Theme.of(context).colorScheme.primary : Colors.grey, width: 2)),
-                            child: sel ? Center(child: Container(width: 10, height: 10, decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, shape: BoxShape.circle))) : null,
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(child: Directionality(textDirection: TextDirection.ltr, child: Text(subTracks[i], style: TextStyle(fontSize: 13.5, color: isDark ? Colors.white : Colors.black87), overflow: TextOverflow.ellipsis))),
-                        ]),
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () => setState(() => showSubTracksDropdown = !showSubTracksDropdown),
+                    child: InputDecorator(
+                      decoration: InputDecoration(
+                        labelText: ar ? 'الترجمات المدمجة في الفيديو' : 'Embedded Video Subtitles',
+                        filled: true,
+                        fillColor: isDark ? const Color(0xFF181820) : Colors.grey.shade100,
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                        suffixIcon: Icon(showSubTracksDropdown ? Icons.arrow_drop_up : Icons.arrow_drop_down),
+                        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35))),
+                        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35))),
                       ),
-                    );
-                  }),
-                )),
-                child: InputDecorator(
-                  decoration: InputDecoration(
-                    labelText: ar ? 'الترجمات المدمجة في الفيديو' : 'Embedded Video Subtitles',
-                    filled: true,
-                    fillColor: isDark ? const Color(0xFF181820) : Colors.grey.shade100,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-                    suffixIcon: const Icon(Icons.arrow_drop_down),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35))),
-                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35))),
+                      child: Directionality(textDirection: TextDirection.ltr, child: Text(summary, style: const TextStyle(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ),
                   ),
-                  child: Directionality(textDirection: TextDirection.ltr, child: Text(summary, style: const TextStyle(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis)),
-                ),
+                  if (showSubTracksDropdown) ...[
+                    const SizedBox(height: 6),
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 260),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E1E28) : Colors.white,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: Colors.grey.withValues(alpha: 0.35)),
+                      ),
+                      child: ListView.builder(
+                        shrinkWrap: true,
+                        itemCount: subTracks.length,
+                        itemBuilder: (ctx, i) {
+                          final sel = selectedSubTracks.contains(i);
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () {
+                              setState(() {
+                                sel ? selectedSubTracks.remove(i) : selectedSubTracks.add(i);
+                                embeddedSubMode = selectedSubTracks.isEmpty ? 'default' : 'custom';
+                              });
+                              _refreshCommand();
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                              child: Row(children: [
+                                Container(
+                                  width: 22, height: 22,
+                                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: sel ? Theme.of(context).colorScheme.primary : Colors.grey, width: 2)),
+                                  child: sel ? Center(child: Container(width: 10, height: 10, decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, shape: BoxShape.circle))) : null,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(child: Directionality(textDirection: TextDirection.ltr, child: Text(subTracks[i], style: TextStyle(fontSize: 13.5, color: isDark ? Colors.white : Colors.black87), overflow: TextOverflow.ellipsis))),
+                              ]),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ],
               );
             },
           ),
