@@ -844,7 +844,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
     final qItems = <MapEntry<String, String>>[
       MapEntry('', ar ? 'افتراضي (Default)' : 'Default'),
-      MapEntry('16', ar ? '16 - جودة فائقة' : '16 - Visually Lossless'),
+      MapEntry('0', ar ? '0 - غير مضغوط (Lossless)' : '0 - Lossless (Uncompressed)'),
+      MapEntry('14', ar ? '14 - جودة أرشيفية فائقة' : '14 - Archival Ultra'),
+      MapEntry('16', ar ? '16 - جودة فائقة جداً' : '16 - Ultra High'),
+      MapEntry('18', ar ? '18 - شبه خالٍ من الفقدان' : '18 - Visually Lossless'),
       MapEntry('20', ar ? '20 - جودة عالية جداً' : '20 - High Quality'),
       MapEntry('22', ar ? '22 - موصى به' : '22 - Recommended'),
       MapEntry('24', ar ? '24 - متوازن' : '24 - Balanced'),

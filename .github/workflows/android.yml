@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/src/main/jniLibs/arm64-v8a
-          key: ffmpeg-svtav1-x265-vpx-opus-webp-zimg-arm64-v6
+          key: ffmpeg-svtav1-x265-x264-vpx-opus-webp-zimg-arm64-v7
 
       - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
         if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
@@ -77,6 +77,9 @@ jobs:
           ninja -C opus/build install
 
           pip install --quiet cmake==3.28.3 && hash -r
+          gh repo clone mirror/x264 x264 -- --depth 1
+          cd x264 && CC=$CC AR=$AR RANLIB=$RANLIB STRIP=$STRIP ./configure --host=$TARGET --prefix=$PREFIX --enable-static --enable-pic --disable-cli --disable-asm --bit-depth=all --chroma-format=all && make -j$(nproc) && make install && cd ..
+
           gh repo clone videolan/x265 x265 -- --depth 1
           sed -i "s/FATAL_ERROR/WARNING/g" x265/source/CMakeLists.txt
           mkdir -p x265/build10 x265/build8
@@ -97,7 +100,7 @@ jobs:
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
 
           cd ffmpeg
-          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ld=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx265 --enable-libsvtav1             --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ld=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx264 --enable-libx265 --enable-libsvtav1             --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
           make -j$(nproc)
           $STRIP ffmpeg
           mkdir -p $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a
