@@ -306,7 +306,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     if (vc.contains('svtav1') || vc.contains('mediacodec')) {
       if (chroma != '420') chroma = '420';
     }
-    if (vc.contains('h264_mediacodec') || vc.contains('libvpx')) {
+    if (vc.contains('h264_mediacodec')) {
       if (bitDepth == '10') bitDepth = '8';
     }
     if (vc.startsWith('prores')) {
@@ -743,7 +743,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final vcLow = videoCodec.toLowerCase();
     final allowCrf = vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
     final allowHighChroma = !vcLow.contains('svtav1') && !vcLow.contains('mediacodec');
-    final allow10Bit = !vcLow.contains('h264_mediacodec') && !vcLow.contains('libvpx');
+    final allow10Bit = !vcLow.contains('h264_mediacodec');
 
     final qItems = <MapEntry<String, String>>[
       MapEntry('', ar ? 'افتراضي (Default)' : 'Default'),
