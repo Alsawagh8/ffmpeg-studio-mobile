@@ -188,7 +188,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String volumeDb = '';
   bool loudnorm = false;
   String subPath = '';
-  int subMode = 0;
+  int subMode = 2;
+  List<String> audioTracks = [];
+  Set<int> selectedAudioTracks = {};
+  bool showAudioTracksPanel = false;
+  bool audioSelectSpecificMode = false;
+  List<String> subTracks = [];
+  String embeddedSubMode = 'default';
+  int embeddedSubIndex = 0;
   String subSize = '';
   String subColor = '';
   String subDelay = '';
@@ -438,6 +445,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       'sub_color': subColor,
       'sub_delay': subDelay,
       'sub_lang': subLang,
+      'selected_audio_tracks': (selectedAudioTracks.toList()..sort()),
+      'embedded_sub_mode': embeddedSubMode,
+      'embedded_sub_index': embeddedSubIndex,
       'vf_chain': vfChain,
       'af_chain': afChain,
       'extra_global_args': extraGlobal,
@@ -476,6 +486,27 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                 (double.tryParse(durMatch.group(3)!) ?? 0.0);
           }
           final streamLines = <String>[];
+          final foundAudio = <String>[];
+          final foundSubs = <String>[];
+          for (final rawLine in pOut.split('\n')) {
+            final tLine = rawLine.trim();
+            if (tLine.startsWith('Stream #')) {
+              if (tLine.contains(': Audio:')) {
+                final info = tLine.split(': Audio:').last.trim();
+                final mTag = RegExp(r'\(([^)]+)\)').firstMatch(tLine.split(': Audio:').first);
+                foundAudio.add('#${foundAudio.length + 1} ${mTag != null ? "[${mTag.group(1)}] " : ""}$info');
+              } else if (tLine.contains(': Subtitle:')) {
+                final info = tLine.split(': Subtitle:').last.trim();
+                final mTag = RegExp(r'\(([^)]+)\)').firstMatch(tLine.split(': Subtitle:').first);
+                foundSubs.add('#${foundSubs.length + 1} ${mTag != null ? "[${mTag.group(1)}] " : ""}$info');
+              }
+            }
+          }
+          audioTracks = foundAudio;
+          selectedAudioTracks = {};
+          subTracks = foundSubs;
+          embeddedSubMode = 'default';
+          embeddedSubIndex = 0;
           for (final rawLine in pOut.split('\n')) {
             final line = rawLine.trim();
             if (line.startsWith('Stream #')) {
@@ -1010,6 +1041,28 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
+  Future<void> _scanTracksNow(bool forAudio) async {
+    if (inputPath.isEmpty) return;
+    final pLog = StringBuffer();
+    await FFmpegKit.executeAsync('-hide_banner -i "$inputPath"', onLog: (l) => pLog.write(l.message), onComplete: (_) {
+      final foundA = <String>[], foundS = <String>[];
+      for (final r in pLog.toString().split('\n')) {
+        final t = r.trim();
+        if (t.startsWith('Stream #')) {
+          if (t.contains(': Audio:')) foundA.add('#${foundA.length + 1} ${t.split(': Audio:').last.trim()}');
+          if (t.contains(': Subtitle:')) foundS.add('#${foundS.length + 1} ${t.split(': Subtitle:').last.trim()}');
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        audioTracks = foundA; subTracks = foundS;
+        if (forAudio) showAudioTracksPanel = true;
+        if (!forAudio && foundS.isNotEmpty) { embeddedSubMode = 'single'; embeddedSubIndex = 0; }
+      });
+      _refreshCommand();
+    });
+  }
+
   Widget _buildAudioTab() {
     const aCodecs = ['copy', 'aac', 'libopus', 'eac3', 'ac3', 'flac', 'libmp3lame', 'pcm_s16le', 'none'];
     final aBrItems = <MapEntry<String, String>>[
@@ -1067,6 +1120,42 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           ),
         ],
         SwitchListTile(title: Text(ar ? 'تطبيع مستوى الصوت (loudnorm)' : 'Loudness Normalization'), value: loudnorm, onChanged: (v) { setState(() => loudnorm = v); _refreshCommand(); }),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: () => audioTracks.isEmpty ? _scanTracksNow(true) : setState(() => showAudioTracksPanel = !showAudioTracksPanel),
+          icon: const Icon(Icons.audiotrack),
+          label: Text(ar ? 'أصوات الفيديو المتاحة (${audioTracks.length})' : 'Available Audio Tracks (${audioTracks.length})'),
+        ),
+        if (showAudioTracksPanel && audioTracks.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Expanded(child: FilledButton.tonal(onPressed: () { setState(() { audioSelectSpecificMode = false; selectedAudioTracks = Set<int>.from(List.generate(audioTracks.length, (i) => i)); }); _refreshCommand(); }, child: Text(ar ? 'تحديد الكل' : 'Select All'))),
+            const SizedBox(width: 8),
+            Expanded(child: OutlinedButton(onPressed: () => setState(() => audioSelectSpecificMode = true), child: Text(ar ? 'اختيار محدد' : 'Specific'))),
+          ]),
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.grey.withValues(alpha: 0.35))),
+            child: Column(children: List.generate(audioTracks.length, (idx) {
+              final sel = selectedAudioTracks.contains(idx);
+              return InkWell(
+                onTap: () { setState(() { sel ? selectedAudioTracks.remove(idx) : selectedAudioTracks.add(idx); }); _refreshCommand(); },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                  child: Row(children: [
+                    Container(
+                      width: 22, height: 22,
+                      decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: sel ? Theme.of(context).colorScheme.primary : Colors.grey, width: 2)),
+                      child: sel ? Center(child: Container(width: 10, height: 10, decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, shape: BoxShape.circle))) : null,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(child: Directionality(textDirection: TextDirection.ltr, child: Text(audioTracks[idx], style: const TextStyle(fontSize: 13), overflow: TextOverflow.ellipsis))),
+                  ]),
+                ),
+              );
+            })),
+          ),
+        ],
       ],
     );
   }
@@ -1079,7 +1168,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           onPressed: () async {
             final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
             if (res != null && res.files.single.path != null) {
-              setState(() { subPath = res.files.single.path!; if (subMode == 0) subMode = 2; });
+              setState(() { subPath = res.files.single.path!; subMode = 2; });
               _refreshCommand();
             }
           },
@@ -1091,12 +1180,29 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           value: subMode,
           labelText: ar ? 'وضع الترجمة' : 'Subtitle Mode',
           items: [
-            DropdownMenuItem(value: 0, child: Text(ar ? 'بدون ترجمة خارجية' : 'No external subtitle')),
+            DropdownMenuItem(value: 2, child: Text(ar ? 'دمج بدون حرق (Softsub - افتراضي)' : 'Soft Subtitle (Softsub)')),
             DropdownMenuItem(value: 1, child: Text(ar ? 'حرق الترجمة (Hardsub)' : 'Burn-in (Hardsub)')),
-            DropdownMenuItem(value: 2, child: Text(ar ? 'مسار منفصل (Softsub)' : 'Soft Subtitle (Softsub)')),
+            DropdownMenuItem(value: 0, child: Text(ar ? 'بدون ترجمة خارجية' : 'No external subtitle')),
           ],
           onChanged: (v) { if (v != null) { setState(() => subMode = v); _refreshCommand(); } },
         ),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(child: FilledButton.tonal(onPressed: () { setState(() => embeddedSubMode = 'all'); _refreshCommand(); }, child: Text(ar ? 'كل التراكات' : 'All Tracks', style: const TextStyle(fontSize: 12)))),
+          const SizedBox(width: 8),
+          Expanded(child: FilledButton.tonal(onPressed: () { setState(() => embeddedSubMode = 'none'); _refreshCommand(); }, child: Text(ar ? 'إلغاء الكل' : 'Remove All', style: const TextStyle(fontSize: 12)))),
+          const SizedBox(width: 8),
+          Expanded(child: OutlinedButton(onPressed: () => _scanTracksNow(false), child: Text(ar ? 'فحص التراكات' : 'Scan Tracks', style: const TextStyle(fontSize: 12)))),
+        ]),
+        if (subTracks.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          _StyledDropdown<int>(
+            value: embeddedSubIndex < subTracks.length ? embeddedSubIndex : 0,
+            labelText: ar ? 'الترجمات المدمجة في الفيديو' : 'Embedded Video Subtitles',
+            items: List.generate(subTracks.length, (i) => DropdownMenuItem(value: i, child: Text(subTracks[i], overflow: TextOverflow.ellipsis))),
+            onChanged: (v) { if (v != null) { setState(() { embeddedSubIndex = v; embeddedSubMode = 'single'; }); _refreshCommand(); } },
+          ),
+        ],
       ],
     );
   }

@@ -29,6 +29,12 @@ pub struct EncodeRequest {
     pub sub_color: String,
     pub sub_delay: String,
     pub sub_lang: String,
+    #[serde(default)]
+    pub selected_audio_tracks: Vec<usize>,
+    #[serde(default)]
+    pub embedded_sub_mode: String,
+    #[serde(default)]
+    pub embedded_sub_index: usize,
     pub vf_chain: String,
     pub af_chain: String,
     pub extra_global_args: String,
@@ -337,17 +343,39 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         args.extend(["-af".into(), afs.join(",")]);
     }
 
-    if sm == 2 && !sp.is_empty() {
-        let ext = req.format.trim().to_lowercase();
-        args.extend([
-            "-map".into(), "0:v:0".into(),
-            "-map".into(), "0:a?".into(),
-            "-map".into(), "1:0".into(),
-            "-c:s".into(), if ext == "mp4" || ext == "mov" { "mov_text" } else { "copy" }.into(),
-        ]);
-        if !req.sub_lang.trim().is_empty() {
-            args.extend(["-metadata:s:s:0".into(), format!("language={}", req.sub_lang.trim())]);
+    let ext = req.format.trim().to_lowercase();
+    let sub_codec = if ext == "mp4" || ext == "mov" { "mov_text" } else { "copy" };
+    let has_custom_audio = !ac_low.starts_with("none") && !req.selected_audio_tracks.is_empty();
+    let has_ext_softsub = sm == 2 && !sp.is_empty();
+    let es_mode = req.embedded_sub_mode.trim();
+
+    if has_custom_audio || has_ext_softsub || es_mode == "all" || es_mode == "single" {
+        if !vc_low.starts_with("none") {
+            args.extend(["-map".into(), "0:v:0".into()]);
         }
+        if !ac_low.starts_with("none") {
+            if has_custom_audio {
+                for idx in &req.selected_audio_tracks {
+                    args.extend(["-map".into(), format!("0:a:{}", idx)]);
+                }
+            } else {
+                args.extend(["-map".into(), "0:a?".into()]);
+            }
+        }
+        if es_mode == "all" {
+            args.extend(["-map".into(), "0:s?".into(), "-c:s".into(), sub_codec.into()]);
+        } else if es_mode == "single" {
+            args.extend(["-map".into(), format!("0:s:{}", req.embedded_sub_index), "-c:s".into(), sub_codec.into()]);
+        }
+        if has_ext_softsub {
+            args.extend(["-map".into(), "1:0".into(), "-c:s".into(), sub_codec.into()]);
+            if !req.sub_lang.trim().is_empty() {
+                args.extend(["-metadata:s:s:0".into(), format!("language={}", req.sub_lang.trim())]);
+            }
+        }
+    }
+    if es_mode == "none" {
+        args.push("-sn".into());
     }
 
     let fmt_out = req.format.trim().to_lowercase();
