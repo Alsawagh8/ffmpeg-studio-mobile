@@ -215,6 +215,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   FFmpegSession? _activeSession;
   Process? _activeProcess;
   double progress = 0.0;
+  int _lastUiTick = 0;
   double mediaDurationSec = 0.0;
   String statusText = '';
   int _resetKey = 0;
