@@ -464,7 +464,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final double szMb = (await File(path).length()) / 1048576.0;
       FFmpegKit.executeAsync(
         '-hide_banner -i "$path"',
-        onLog: (log) => pLog.writeln(log.message),
+        onLog: (log) => pLog.write(log.message),
         onComplete: (_) async {
           final pOut = pLog.toString();
           final bool hasVideo = pOut.contains('Video:');
