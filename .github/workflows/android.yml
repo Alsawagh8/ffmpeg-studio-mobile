@@ -42,8 +42,8 @@ jobs:
         id: cache-ffmpeg-svt
         uses: actions/cache@v4
         with:
-          path: android/app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so
-          key: ffmpeg-svtav1-x265-opus-webp-zimg-arm64-v4
+          path: android/app/src/main/jniLibs/arm64-v8a
+          key: ffmpeg-svtav1-x265-opus-webp-zimg-arm64-v5
 
       - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
         if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
@@ -94,11 +94,12 @@ jobs:
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
 
           cd ffmpeg
-          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx265 --enable-libsvtav1             --enable-libwebp --enable-libopus --enable-libzimg             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ld=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx265 --enable-libsvtav1             --enable-libwebp --enable-libopus --enable-libzimg             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
           make -j$(nproc)
           $STRIP ffmpeg
           mkdir -p $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a
           cp ffmpeg $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so
+          find $TOOLCHAIN -name "libc++_shared.so" | grep "aarch64" | head -n 1 | xargs -I {} cp {} $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/
 
       - name: Build Rust Core for Android ABIs
         working-directory: rust_core
