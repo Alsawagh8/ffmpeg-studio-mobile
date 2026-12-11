@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/src/main/jniLibs/arm64-v8a
-          key: ffmpeg-svtav1-x265-opus-webp-zimg-arm64-v5
+          key: ffmpeg-svtav1-x265-vpx-opus-webp-zimg-arm64-v6
 
       - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
         if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
@@ -88,13 +88,16 @@ jobs:
           mkdir -p $PREFIX/lib/pkgconfig
           printf "prefix=%s\nexec_prefix=\${prefix}\nlibdir=\${exec_prefix}/lib\nincludedir=\${prefix}/include\n\nName: x265\nDescription: H.265/HEVC video encoder\nVersion: 3.6\nLibs: -L\${libdir} -lx265 -lx265_main10\nLibs.private: -lstdc++ -lm -ldl\nCflags: -I\${includedir}\n" "$PREFIX" > $PREFIX/lib/pkgconfig/x265.pc
 
+          gh repo clone webmproject/libvpx libvpx -- --depth 1 --branch v1.14.1
+          cd libvpx && CC=$CC CXX=$CXX AR=$AR LD=$CXX STRIP=$STRIP ./configure --target=arm64-android-gcc --prefix=$PREFIX --enable-static --disable-shared --disable-examples --disable-tools --disable-docs --disable-unit-tests --enable-vp8 --enable-vp9 --enable-vp9-highbitdepth --enable-pic && make -j$(nproc) && make install && cd ..
+
           gh repo clone sekrit-twc/zimg zimg -- --depth 1 --branch release-3.0.5
           cd zimg && ./autogen.sh && ./configure --host=$TARGET --prefix=$PREFIX --enable-static --disable-shared && make -j$(nproc) && make install && cd ..
 
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
 
           cd ffmpeg
-          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ld=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx265 --enable-libsvtav1             --enable-libwebp --enable-libopus --enable-libzimg             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ld=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx265 --enable-libsvtav1             --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
           make -j$(nproc)
           $STRIP ffmpeg
           mkdir -p $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a
