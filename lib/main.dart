@@ -470,13 +470,20 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       });
       await _refreshCommand();
 
-      final pLog = StringBuffer();
       final double szMb = (await File(path).length()) / 1048576.0;
-      FFmpegKit.executeAsync(
-        '-hide_banner -i "$path"',
-        onLog: (log) => pLog.write(log.message),
-        onComplete: (_) async {
-          final pOut = pLog.toString();
+      String pOut = '';
+      final binPath = await _findEmbeddedFfmpegBin();
+      if (binPath != null) {
+        try {
+          final res = await Process.run(binPath, ['-hide_banner', '-i', path], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+          pOut = '${res.stdout}\n${res.stderr}';
+        } catch (_) {}
+      }
+      if (pOut.isEmpty) {
+        final s = await FFmpegKit.execute('-hide_banner -i "$path"');
+        pOut = await s.getOutput() ?? '';
+      }
+      (() async {
           final bool hasVideo = pOut.contains('Video:');
           double dur = 0.0;
           final durMatch = RegExp(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)').firstMatch(pOut);
@@ -540,8 +547,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               },
             );
           }
-        },
-      );
+        })();
     }
   }
 
