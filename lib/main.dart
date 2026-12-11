@@ -695,33 +695,32 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       if (binPath != null) {
         final logLines = <String>[];
         final logBuf = StringBuffer();
-        final runArgs = ['-progress', 'pipe:1', '-stats_period', '0.3', ..._splitArgs(cmd)];
+        final tmpDir = await getTemporaryDirectory();
+        final progFile = File('${tmpDir.path}/ffprog_${DateTime.now().millisecondsSinceEpoch}.txt');
+        final runArgs = ['-progress', progFile.path, ..._splitArgs(cmd)];
         final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
-        proc.stdout.transform(const SystemEncoding().decoder).listen((outChunk) {
-          if (mediaDurationSec <= 0 || !mounted || _cancelRequested) return;
-          double? sec;
-          final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(outChunk).toList();
-          if (usM.isNotEmpty) {
-            final val = int.tryParse(usM.last.group(1)!) ?? 0;
-            if (val > 0) sec = val / 1000000.0;
+        bool polling = true;
+        () async {
+          while (polling && mounted && !_cancelRequested) {
+            await Future.delayed(const Duration(milliseconds: 400));
+            if (!polling || !mounted || _cancelRequested) break;
+            try {
+              if (await progFile.exists()) {
+                final txt = await progFile.readAsString();
+                final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(txt).toList();
+                if (usM.isNotEmpty && mediaDurationSec > 0) {
+                  final val = int.tryParse(usM.last.group(1)!) ?? 0;
+                  final sec = val / 1000000.0;
+                  if (sec > 0) {
+                    final r = (sec / mediaDurationSec).clamp(0.0, 1.0);
+                    setState(() { progress = r; statusText = '${(r * 100).toStringAsFixed(1)}%'; });
+                  }
+                }
+              }
+            } catch (_) {}
           }
-          if (sec == null) {
-            final tM = RegExp(r'out_time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(outChunk).toList();
-            if (tM.isNotEmpty) {
-              final m = tM.last;
-              sec = (int.parse(m.group(1)!) * 3600) + (int.parse(m.group(2)!) * 60) + (double.tryParse(m.group(3)!) ?? 0.0);
-            }
-          }
-          if (sec != null && sec > 0) {
-            final r = (sec / mediaDurationSec).clamp(0.0, 1.0);
-            final nowMs = DateTime.now().millisecondsSinceEpoch;
-            if (nowMs - _lastUiTick > 250 || r >= 0.99) {
-              _lastUiTick = nowMs;
-              setState(() { progress = r; statusText = '${(r * 100).toStringAsFixed(1)}%'; });
-            }
-          }
-        });
+        }();
         proc.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
           for (final l in chunk.split(RegExp(r'[\r\n]+'))) {
             if (l.trim().isEmpty) continue;
@@ -729,20 +728,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             if (logLines.length > 150) logLines.removeAt(0);
           }
           logBuf..clear()..write(logLines.join('\n'));
-          final matches = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(chunk).toList();
-          if (matches.isNotEmpty && mediaDurationSec > 0 && mounted && !_cancelRequested) {
-            final m = matches.last;
-            final sec = (int.parse(m.group(1)!) * 3600) + (int.parse(m.group(2)!) * 60) + (double.tryParse(m.group(3)!) ?? 0.0);
-            final r = (sec / mediaDurationSec).clamp(0.0, 1.0);
-            final nowMs = DateTime.now().millisecondsSinceEpoch;
-            if (nowMs - _lastUiTick > 250 || r >= 0.99) {
-              _lastUiTick = nowMs;
-              setState(() { progress = r; statusText = '${(r * 100).toStringAsFixed(1)}%'; });
-            }
-          }
         });
         final code = await proc.exitCode;
+        polling = false;
         _activeProcess = null;
+        try { if (await progFile.exists()) await progFile.delete(); } catch (_) {}
         if (!mounted) return;
         setState(() {
           isRunning = false;
