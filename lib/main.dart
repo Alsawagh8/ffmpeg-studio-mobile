@@ -18,14 +18,16 @@ Future<void> main() async {
 
 class _StyledDropdown<T> extends StatelessWidget {
   final T value;
-  final String labelText;
+  final String? labelText;
+  final InputDecoration? decoration;
   final List<DropdownMenuItem<T>> items;
   final ValueChanged<T?>? onChanged;
 
   const _StyledDropdown({
     super.key,
     required this.value,
-    required this.labelText,
+    this.labelText,
+    this.decoration,
     required this.items,
     required this.onChanged,
   });
@@ -40,7 +42,7 @@ class _StyledDropdown<T> extends StatelessWidget {
           width: constraints.maxWidth,
           initialSelection: value,
           enabled: onChanged != null,
-          label: Text(labelText, overflow: TextOverflow.ellipsis),
+          label: Text(labelText ?? decoration?.labelText ?? '', overflow: TextOverflow.ellipsis),
           menuHeight: 280,
           requestFocusOnTap: false,
           inputDecorationTheme: InputDecorationTheme(
