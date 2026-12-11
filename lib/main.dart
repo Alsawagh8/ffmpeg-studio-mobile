@@ -350,7 +350,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       volumeDb = '';
       loudnorm = false;
       subPath = '';
-      subMode = 0;
+      subMode = 2;
+      audioTracks = [];
+      selectedAudioTracks = {};
+      showAudioTracksPanel = false;
+      audioSelectSpecificMode = false;
+      subTracks = [];
+      selectedSubTracks = {};
+      showSubTracksDropdown = false;
+      embeddedSubMode = 'default';
+      embeddedSubIndex = 0;
+      _cancelRequested = false;
+      isRunning = false;
       subSize = '';
       subColor = '';
       subDelay = '';
@@ -470,6 +481,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       setState(() {
         inputPath = path;
         thumbPath = '';
+        _cancelRequested = false;
+        isRunning = false;
+        progress = 0.0;
+        statusText = ar ? 'جاهز للعمل' : 'Ready';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
       await _refreshCommand();
@@ -514,7 +529,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             }
           }
           audioTracks = foundAudio;
-          selectedAudioTracks = {};
+          selectedAudioTracks = foundAudio.isNotEmpty ? {0} : {};
           subTracks = foundSubs; selectedSubTracks = {}; showSubTracksDropdown = foundSubs.isNotEmpty;
           embeddedSubMode = 'default';
           embeddedSubIndex = 0; selectedSubTracks = {};
@@ -680,14 +695,25 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       if (binPath != null) {
         final logLines = <String>[];
         final logBuf = StringBuffer();
-        final runArgs = ['-progress', 'pipe:1', '-nostats', ..._splitArgs(cmd)];
+        final runArgs = ['-progress', 'pipe:1', '-stats_period', '0.3', ..._splitArgs(cmd)];
         final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
         proc.stdout.transform(const SystemEncoding().decoder).listen((outChunk) {
-          final usMatches = RegExp(r'out_time_us=(\d+)').allMatches(outChunk).toList();
-          if (usMatches.isNotEmpty && mediaDurationSec > 0 && mounted && !_cancelRequested) {
-            final us = int.tryParse(usMatches.last.group(1)!) ?? 0;
-            final sec = us / 1000000.0;
+          if (mediaDurationSec <= 0 || !mounted || _cancelRequested) return;
+          double? sec;
+          final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(outChunk).toList();
+          if (usM.isNotEmpty) {
+            final val = int.tryParse(usM.last.group(1)!) ?? 0;
+            if (val > 0) sec = val / 1000000.0;
+          }
+          if (sec == null) {
+            final tM = RegExp(r'out_time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(outChunk).toList();
+            if (tM.isNotEmpty) {
+              final m = tM.last;
+              sec = (int.parse(m.group(1)!) * 3600) + (int.parse(m.group(2)!) * 60) + (double.tryParse(m.group(3)!) ?? 0.0);
+            }
+          }
+          if (sec != null && sec > 0) {
             final r = (sec / mediaDurationSec).clamp(0.0, 1.0);
             final nowMs = DateTime.now().millisecondsSinceEpoch;
             if (nowMs - _lastUiTick > 250 || r >= 0.99) {
