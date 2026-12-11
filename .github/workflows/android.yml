@@ -76,6 +76,7 @@ jobs:
           cmake -S opus -B opus/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DCMAKE_INSTALL_PREFIX=$PREFIX -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF -DCMAKE_BUILD_TYPE=Release
           ninja -C opus/build install
 
+          pip install --quiet cmake==3.28.3 && hash -r
           gh repo clone videolan/x265 x265 -- --depth 1
           sed -i "s/FATAL_ERROR/WARNING/g" x265/source/CMakeLists.txt
           mkdir -p x265/build10 x265/build8
