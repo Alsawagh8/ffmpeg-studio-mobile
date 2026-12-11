@@ -15,6 +15,83 @@ Future<void> main() async {
   runApp(const FfmpegStudioApp());
 }
 
+
+class _StyledDropdown<T> extends StatelessWidget {
+  final T value;
+  final String labelText;
+  final List<DropdownMenuItem<T>> items;
+  final ValueChanged<T?>? onChanged;
+
+  const _StyledDropdown({
+    super.key,
+    required this.value,
+    required this.labelText,
+    required this.items,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return DropdownMenu<T>(
+          width: constraints.maxWidth,
+          initialSelection: value,
+          enabled: onChanged != null,
+          label: Text(labelText, overflow: TextOverflow.ellipsis),
+          menuHeight: 280,
+          requestFocusOnTap: false,
+          inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: isDark ? const Color(0xFF181820) : Colors.grey.shade100,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
+            ),
+          ),
+          menuStyle: MenuStyle(
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+            elevation: const WidgetStatePropertyAll(6),
+            padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+            backgroundColor: WidgetStatePropertyAll(
+              isDark ? const Color(0xFF1E1E28) : Colors.white,
+            ),
+          ),
+          dropdownMenuEntries: items.map((item) {
+            String label = '';
+            if (item.child is Text) {
+              label = (item.child as Text).data ?? '';
+            }
+            return DropdownMenuEntry<T>(
+              value: item.value as T,
+              label: label,
+              enabled: item.enabled,
+              style: MenuItemButton.styleFrom(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+            );
+          }).toList(),
+          onSelected: onChanged,
+        );
+      },
+    );
+  }
+}
+
 class FfmpegStudioApp extends StatefulWidget {
   const FfmpegStudioApp({super.key});
   @override
@@ -684,16 +761,20 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         if (cleanFileName.isNotEmpty) ...[
           const SizedBox(height: 8),
           Center(
-            child: Text(
-              cleanFileName,
-              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+            child: Directionality(
+              textDirection: TextDirection.ltr,
+              child: Text(
+                cleanFileName,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
           ),
         ],
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: format,
           decoration: InputDecoration(labelText: ar ? 'صيغة الإخراج (Format)' : 'Output Format'),
           items: formats.map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))).toList(),
@@ -772,7 +853,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: videoCodec,
           decoration: InputDecoration(labelText: ar ? 'ترميز الفيديو (-c:v)' : 'Video Codec (-c:v)'),
           items: codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
@@ -792,7 +873,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           },
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: allowCrf ? crfPreset : '',
           decoration: InputDecoration(
             labelText: allowCrf ? (ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor') : (ar ? 'معامل الجودة (غير متاح لهذا الترميز)' : 'Quality (N/A)'),
@@ -809,13 +890,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           const SizedBox(height: 8),
           TextFormField(
             initialValue: crf,
-            decoration: InputDecoration(labelText: ar ? 'أدخل رقم الجودة المخصص' : 'Custom Quality Value'),
+            labelText: ar ? 'أدخل رقم الجودة المخصص' : 'Custom Quality Value',
             keyboardType: TextInputType.number,
             onChanged: (v) { crf = v; _refreshCommand(); },
           ),
         ],
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: vBitratePreset,
           decoration: InputDecoration(labelText: ar ? 'معدل البت (-b:v — مهم لكرت الشاشة)' : 'Video Bitrate (-b:v)'),
           items: brItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
@@ -835,7 +916,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           ),
         ],
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: preset,
           decoration: InputDecoration(labelText: hasPresets ? (ar ? 'سرعة الضغط (-preset)' : 'Speed') : (ar ? 'السرعة (غير متاحة لهذا الترميز)' : 'Speed (N/A)')),
           items: pOpts.map((p) => DropdownMenuItem(value: p, child: Text(p.isEmpty ? (ar ? 'افتراضي' : 'Default') : p))).toList(),
@@ -844,9 +925,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         const SizedBox(height: 12),
         Row(children: [
           Expanded(
-            child: DropdownButtonFormField<String>(
+            child: _StyledDropdown<String>(
               value: bitDepth,
-              decoration: InputDecoration(labelText: ar ? 'عمق الألوان' : 'Color Depth'),
+              labelText: ar ? 'عمق الألوان' : 'Color Depth',
               items: [
                 const DropdownMenuItem(value: '8', child: Text('8-bit')),
                 DropdownMenuItem(
@@ -860,9 +941,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: DropdownButtonFormField<String>(
+            child: _StyledDropdown<String>(
               value: chroma,
-              decoration: InputDecoration(labelText: ar ? 'تنسيق البكسل' : 'Chroma'),
+              labelText: ar ? 'تنسيق البكسل' : 'Chroma',
               items: [
                 const DropdownMenuItem(value: '420', child: Text('4:2:0')),
                 DropdownMenuItem(
@@ -906,16 +987,16 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: audioCodec,
           decoration: InputDecoration(labelText: ar ? 'ترميز الصوت (-c:a)' : 'Audio Codec'),
           items: aCodecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
           onChanged: (v) { if (v != null) { setState(() => audioCodec = v); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: audioChannels,
-          decoration: InputDecoration(labelText: ar ? 'القنوات الصوتية' : 'Audio Channels'),
+          labelText: ar ? 'القنوات الصوتية' : 'Audio Channels',
           items: [
             DropdownMenuItem(value: '', child: Text(ar ? 'الأصلية' : 'Original')),
             const DropdownMenuItem(value: '1', child: Text('Mono (1.0)')),
@@ -927,7 +1008,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           onChanged: (v) { if (v != null) { setState(() => audioChannels = v); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: audioBitratePreset,
           decoration: InputDecoration(labelText: ar ? 'معدل بت الصوت (-b:a)' : 'Audio Bitrate (-b:a)'),
           items: aBrItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
@@ -967,9 +1048,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           label: Text(subPath.isEmpty ? (ar ? 'اختر ملف ترجمة (.srt / .ass)' : 'Select Subtitle') : subPath.split('/').last),
         ),
         const SizedBox(height: 12),
-        DropdownButtonFormField<int>(
+        _StyledDropdown<int>(
           value: subMode,
-          decoration: InputDecoration(labelText: ar ? 'وضع الترجمة' : 'Subtitle Mode'),
+          labelText: ar ? 'وضع الترجمة' : 'Subtitle Mode',
           items: [
             DropdownMenuItem(value: 0, child: Text(ar ? 'بدون ترجمة خارجية' : 'No external subtitle')),
             DropdownMenuItem(value: 1, child: Text(ar ? 'حرق الترجمة (Hardsub)' : 'Burn-in (Hardsub)')),
@@ -993,9 +1074,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        DropdownButtonFormField<String>(
-          decoration: InputDecoration(labelText: ar ? 'قوالب الفلاتر السريعة' : 'Quick Filter Presets'),
-          items: presets.entries.map((e) => DropdownMenuItem(value: e.value, child: Text(e.key, overflow: TextOverflow.ellipsis))).toList(),
+        _StyledDropdown<String>(
+          value: '',
+          labelText: ar ? 'قوالب الفلاتر السريعة' : 'Quick Filter Presets',
+          items: [DropdownMenuItem(value: '', child: Text(ar ? 'اختر قالباً لإضافته...' : 'Choose preset...')), ...presets.entries.map((e) => DropdownMenuItem(value: e.value, child: Text(e.key, overflow: TextOverflow.ellipsis)))],
           onChanged: (v) { if (v != null) { setState(() => vfChain = vfChain.isEmpty ? v : '$vfChain,$v'); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
@@ -1023,7 +1105,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     } else if (imgFormat == 'avif') {
       final crfVal = (63 - (imgQuality * 0.5)).round().clamp(12, 55);
       if (availableVideoCodecs.contains('libsvtav1')) {
-        vArgs = '-vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -pix_fmt yuv420p -c:v libsvtav1 -crf $crfVal -preset 6 -frames:v 1';
+        vArgs = '-vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -pix_fmt yuv420p -c:v libsvtav1 -crf $crfVal -preset 6 -svtav1-params lp=1:lookahead=0 -frames:v 1';
       } else {
         vArgs = '-c:v libaom-av1 -crf $crfVal -still-picture 1';
       }
@@ -1057,12 +1139,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         ),
         if (cleanImgName.isNotEmpty) ...[
           const SizedBox(height: 8),
-          Center(child: Text(cleanImgName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13))),
+          Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(cleanImgName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
         ],
         const SizedBox(height: 16),
-        DropdownButtonFormField<String>(
+        _StyledDropdown<String>(
           value: imgFormat,
-          decoration: InputDecoration(labelText: ar ? 'صيغة الصورة' : 'Image Format'),
+          labelText: ar ? 'صيغة الصورة' : 'Image Format',
           items: const [
             DropdownMenuItem(value: 'webp', child: Text('WebP')),
             DropdownMenuItem(value: 'avif', child: Text('AVIF (ضغط حديث فائق)')),
