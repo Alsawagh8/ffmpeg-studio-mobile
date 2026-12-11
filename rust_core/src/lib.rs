@@ -372,6 +372,9 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
             }
             args.extend(["-c:s".into(), sub_codec.into()]);
         }
+        if ext == "mkv" && (es_mode == "all" || !req.selected_sub_tracks.is_empty()) {
+            args.extend(["-map".into(), "0:t?".into(), "-c:t".into(), "copy".into()]);
+        }
         if has_ext_softsub {
             args.extend(["-map".into(), "1:0".into(), "-c:s".into(), sub_codec.into()]);
             if !req.sub_lang.trim().is_empty() {
