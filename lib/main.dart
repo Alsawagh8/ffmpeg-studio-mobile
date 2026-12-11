@@ -533,7 +533,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final binPath = await _findEmbeddedFfmpegBin();
       if (binPath != null) {
         final logBuf = StringBuffer();
-        final proc = await Process.start(binPath, _splitArgs(cmd));
+        final proc = await Process.start(binPath, _splitArgs(cmd), environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
         proc.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
           logBuf.writeln(chunk);
