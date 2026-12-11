@@ -913,7 +913,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           const SizedBox(height: 8),
           TextFormField(
             initialValue: vBitrate,
-            decoration: InputDecoration(labelText: ar ? 'أدخل معدل البت (مثال: 10000k)' : 'Custom Bitrate')),
+            decoration: InputDecoration(labelText: ar ? 'أدخل معدل البت (مثال: 10000k)' : 'Custom Bitrate'),
             onChanged: (v) { vBitrate = v; _refreshCommand(); },
           ),
         ],
@@ -967,7 +967,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         Row(children: [
           Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'بداية القص (-ss)' : 'Trim Start', hintText: '00:00:10'), onChanged: (v) { trimStart = v; _refreshCommand(); })),
           const SizedBox(width: 12),
-          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'نهاية القص (-to)' : 'Trim End', hintText: '00:01:00'), onChanged: (v) { trimEnd = v; _refreshCommand(); }))),
+          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'نهاية القص (-to)' : 'Trim End', hintText: '00:01:00'), onChanged: (v) { trimEnd = v; _refreshCommand(); })),
         ]),
       ],
     );
@@ -1025,7 +1025,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           const SizedBox(height: 8),
           TextFormField(
             initialValue: audioBitrate,
-            decoration: InputDecoration(labelText: ar ? 'أدخل معدل بت الصوت (مثال: 640k)' : 'Custom Audio Bitrate')),
+            decoration: InputDecoration(labelText: ar ? 'أدخل معدل بت الصوت (مثال: 640k)' : 'Custom Audio Bitrate'),
             onChanged: (v) { audioBitrate = v; _refreshCommand(); },
           ),
         ],
