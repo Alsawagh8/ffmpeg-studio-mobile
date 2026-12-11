@@ -195,7 +195,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   bool audioSelectSpecificMode = false;
   List<String> subTracks = [];
   String embeddedSubMode = 'default';
-  int embeddedSubIndex = 0;
+  int embeddedSubIndex = 0; selectedSubTracks = {};
+  Set<int> selectedSubTracks = {};
   String subSize = '';
   String subColor = '';
   String subDelay = '';
@@ -448,6 +449,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       'selected_audio_tracks': (selectedAudioTracks.toList()..sort()),
       'embedded_sub_mode': embeddedSubMode,
       'embedded_sub_index': embeddedSubIndex,
+      'selected_sub_tracks': (selectedSubTracks.toList()..sort()),
       'vf_chain': vfChain,
       'af_chain': afChain,
       'extra_global_args': extraGlobal,
@@ -511,9 +513,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           }
           audioTracks = foundAudio;
           selectedAudioTracks = {};
-          subTracks = foundSubs;
+          subTracks = foundSubs; selectedSubTracks = {};
           embeddedSubMode = 'default';
-          embeddedSubIndex = 0;
+          embeddedSubIndex = 0; selectedSubTracks = {};
           for (final rawLine in pOut.split('\n')) {
             final line = rawLine.trim();
             if (line.startsWith('Stream #')) {
@@ -1063,7 +1065,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       setState(() {
         audioTracks = foundA; subTracks = foundS;
         if (forAudio) showAudioTracksPanel = true;
-        if (!forAudio && foundS.isNotEmpty) { embeddedSubMode = 'single'; embeddedSubIndex = 0; }
+        if (!forAudio && foundS.isNotEmpty) { embeddedSubMode = 'single'; embeddedSubIndex = 0; selectedSubTracks = {}; }
       });
       _refreshCommand();
     });
@@ -1194,19 +1196,74 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         ),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(child: FilledButton.tonal(onPressed: () { setState(() => embeddedSubMode = 'all'); _refreshCommand(); }, child: Text(ar ? 'كل التراكات' : 'All Tracks', style: const TextStyle(fontSize: 12)))),
+          Expanded(child: FilledButton.tonal(onPressed: () { setState(() { embeddedSubMode = 'all'; selectedSubTracks = Set<int>.from(List.generate(subTracks.length, (i) => i)); }); _refreshCommand(); }, child: Text(ar ? 'كل التراكات' : 'All Tracks', style: const TextStyle(fontSize: 12)))),
           const SizedBox(width: 8),
-          Expanded(child: FilledButton.tonal(onPressed: () { setState(() => embeddedSubMode = 'none'); _refreshCommand(); }, child: Text(ar ? 'إلغاء الكل' : 'Remove All', style: const TextStyle(fontSize: 12)))),
+          Expanded(child: FilledButton.tonal(onPressed: () { setState(() { embeddedSubMode = 'none'; selectedSubTracks = {}; }); _refreshCommand(); }, child: Text(ar ? 'إلغاء الكل' : 'Remove All', style: const TextStyle(fontSize: 12)))),
           const SizedBox(width: 8),
           Expanded(child: OutlinedButton(onPressed: () => _scanTracksNow(false), child: Text(ar ? 'فحص التراكات' : 'Scan Tracks', style: const TextStyle(fontSize: 12)))),
         ]),
         if (subTracks.isNotEmpty) ...[
           const SizedBox(height: 12),
-          _StyledDropdown<int>(
-            value: embeddedSubIndex < subTracks.length ? embeddedSubIndex : 0,
-            labelText: ar ? 'الترجمات المدمجة في الفيديو' : 'Embedded Video Subtitles',
-            items: List.generate(subTracks.length, (i) => DropdownMenuItem(value: i, child: Text(subTracks[i], overflow: TextOverflow.ellipsis))),
-            onChanged: (v) { if (v != null) { setState(() { embeddedSubIndex = v; embeddedSubMode = 'single'; }); _refreshCommand(); } },
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final summary = embeddedSubMode == 'none'
+                  ? (ar ? 'تم إلغاء جميع الترجمات' : 'All subtitles removed')
+                  : selectedSubTracks.isEmpty
+                      ? (ar ? 'اختر ترجمة أو أكثر...' : 'Select subtitle track(s)...')
+                      : selectedSubTracks.length == subTracks.length && subTracks.length > 1
+                          ? (ar ? 'كل التراكات (${subTracks.length})' : 'All Tracks (${subTracks.length})')
+                          : (selectedSubTracks.toList()..sort()).map((i) => subTracks[i]).join(' ، ');
+              return PopupMenuButton<int>(
+                constraints: BoxConstraints(minWidth: constraints.maxWidth, maxWidth: constraints.maxWidth, maxHeight: 280),
+                offset: const Offset(0, 56),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                color: isDark ? const Color(0xFF1E1E28) : Colors.white,
+                elevation: 6,
+                itemBuilder: (ctx) => List.generate(subTracks.length, (i) => PopupMenuItem<int>(
+                  value: i,
+                  enabled: false,
+                  padding: EdgeInsets.zero,
+                  child: StatefulBuilder(builder: (itemCtx, setItemState) {
+                    final sel = selectedSubTracks.contains(i);
+                    return InkWell(
+                      onTap: () {
+                        setState(() {
+                          sel ? selectedSubTracks.remove(i) : selectedSubTracks.add(i);
+                          embeddedSubMode = selectedSubTracks.isEmpty ? 'default' : 'custom';
+                        });
+                        setItemState(() {});
+                        _refreshCommand();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+                        child: Row(children: [
+                          Container(
+                            width: 22, height: 22,
+                            decoration: BoxDecoration(borderRadius: BorderRadius.circular(6), border: Border.all(color: sel ? Theme.of(context).colorScheme.primary : Colors.grey, width: 2)),
+                            child: sel ? Center(child: Container(width: 10, height: 10, decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, shape: BoxShape.circle))) : null,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: Directionality(textDirection: TextDirection.ltr, child: Text(subTracks[i], style: TextStyle(fontSize: 13.5, color: isDark ? Colors.white : Colors.black87), overflow: TextOverflow.ellipsis))),
+                        ]),
+                      ),
+                    );
+                  }),
+                )),
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    labelText: ar ? 'الترجمات المدمجة في الفيديو' : 'Embedded Video Subtitles',
+                    filled: true,
+                    fillColor: isDark ? const Color(0xFF181820) : Colors.grey.shade100,
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+                    suffixIcon: const Icon(Icons.arrow_drop_down),
+                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35))),
+                    enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35))),
+                  ),
+                  child: Directionality(textDirection: TextDirection.ltr, child: Text(summary, style: const TextStyle(fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ),
+              );
+            },
           ),
         ],
       ],

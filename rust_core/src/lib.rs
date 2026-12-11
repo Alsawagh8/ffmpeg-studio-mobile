@@ -35,6 +35,8 @@ pub struct EncodeRequest {
     pub embedded_sub_mode: String,
     #[serde(default)]
     pub embedded_sub_index: usize,
+    #[serde(default)]
+    pub selected_sub_tracks: Vec<usize>,
     pub vf_chain: String,
     pub af_chain: String,
     pub extra_global_args: String,
@@ -349,7 +351,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     let has_ext_softsub = sm == 2 && !sp.is_empty();
     let es_mode = req.embedded_sub_mode.trim();
 
-    if has_custom_audio || has_ext_softsub || es_mode == "all" || es_mode == "single" {
+    if has_custom_audio || has_ext_softsub || es_mode == "all" || !req.selected_sub_tracks.is_empty() {
         if !vc_low.starts_with("none") {
             args.extend(["-map".into(), "0:v:0".into()]);
         }
@@ -364,8 +366,11 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         }
         if es_mode == "all" {
             args.extend(["-map".into(), "0:s?".into(), "-c:s".into(), sub_codec.into()]);
-        } else if es_mode == "single" {
-            args.extend(["-map".into(), format!("0:s:{}", req.embedded_sub_index), "-c:s".into(), sub_codec.into()]);
+        } else if !req.selected_sub_tracks.is_empty() {
+            for s_idx in &req.selected_sub_tracks {
+                args.extend(["-map".into(), format!("0:s:{}", s_idx)]);
+            }
+            args.extend(["-c:s".into(), sub_codec.into()]);
         }
         if has_ext_softsub {
             args.extend(["-map".into(), "1:0".into(), "-c:s".into(), sub_codec.into()]);
