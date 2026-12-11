@@ -479,7 +479,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final binPath = await _findEmbeddedFfmpegBin();
       if (binPath != null) {
         try {
-          final res = await Process.run(binPath, ['-hide_banner', '-i', path], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+          final res = await Process.run(binPath, ['-hide_banner', '-probesize', '50M', '-analyzeduration', '50M', '-i', path], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
           pOut = '${res.stdout}\n${res.stderr}';
         } catch (_) {}
       }
@@ -678,6 +678,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     if (useEmbedded) {
       final binPath = await _findEmbeddedFfmpegBin();
       if (binPath != null) {
+        final logLines = <String>[];
         final logBuf = StringBuffer();
         final runArgs = ['-progress', 'pipe:1', '-nostats', ..._splitArgs(cmd)];
         final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
@@ -696,7 +697,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           }
         });
         proc.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
-          logBuf.write(chunk);
+          for (final l in chunk.split(RegExp(r'[\r\n]+'))) {
+            if (l.trim().isEmpty) continue;
+            logLines.add(l);
+            if (logLines.length > 150) logLines.removeAt(0);
+          }
+          logBuf..clear()..write(logLines.join('\n'));
           final matches = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(chunk).toList();
           if (matches.isNotEmpty && mediaDurationSec > 0 && mounted && !_cancelRequested) {
             final m = matches.last;
@@ -1073,7 +1079,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _scanTracksNow(bool forAudio) async {
     if (inputPath.isEmpty) return;
     final pLog = StringBuffer();
-    await FFmpegKit.executeAsync('-hide_banner -i "$inputPath"', onLog: (l) => pLog.write(l.message), onComplete: (_) {
+    await FFmpegKit.executeAsync('-hide_banner -probesize 50M -analyzeduration 50M -i "$inputPath"', onLog: (l) => pLog.write(l.message), onComplete: (_) {
       final foundA = <String>[], foundS = <String>[];
       for (final r in pLog.toString().split('\n')) {
         final t = r.trim();
