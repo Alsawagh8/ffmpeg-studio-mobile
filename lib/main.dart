@@ -385,7 +385,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     if (vc.contains('svtav1') || vc.contains('mediacodec')) {
       if (chroma != '420') chroma = '420';
     }
-    if (vc.contains('h264_mediacodec')) {
+    if (vc.contains('h264_mediacodec') || vc.contains('av1_mediacodec')) {
       if (bitDepth == '10') bitDepth = '8';
     }
     if (vc.startsWith('prores')) {
@@ -551,6 +551,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
+  Future<void> _scanMediaFile(String cmdStr) async {
+    if (!Platform.isAndroid) return;
+    try {
+      final args = _splitArgs(cmdStr);
+      if (args.isNotEmpty) {
+        final outFile = args.last;
+        const ch = MethodChannel('ffmpeg_studio/native');
+        await ch.invokeMethod('scanFile', {'path': outFile});
+      }
+    } catch (_) {}
+  }
+
   Future<String?> _findEmbeddedFfmpegBin() async {
     if (!Platform.isAndroid) return null;
     try {
@@ -632,6 +644,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             statusText = ar ? '⏹️ تم إيقاف التحويل بنظافة (q).' : '⏹️ Stopped cleanly (q).';
           } else if (code == 0) {
             _lastFullLog = logBuf.toString();
+            _scanMediaFile(cmd);
             progress = 1.0;
             statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!';
           } else {
@@ -655,6 +668,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           isRunning = false;
           if (ReturnCode.isSuccess(rc)) {
             _lastFullLog = logs;
+            _scanMediaFile(cmd);
             progress = 1.0;
             statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!';
           } else if (ReturnCode.isCancel(rc)) {
@@ -826,7 +840,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final vcLow = videoCodec.toLowerCase();
     final allowCrf = vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
     final allowHighChroma = !vcLow.contains('svtav1') && !vcLow.contains('mediacodec');
-    final allow10Bit = !vcLow.contains('h264_mediacodec');
+    final allow10Bit = !vcLow.contains('h264_mediacodec') && !vcLow.contains('av1_mediacodec');
 
     final qItems = <MapEntry<String, String>>[
       MapEntry('', ar ? 'افتراضي (Default)' : 'Default'),
