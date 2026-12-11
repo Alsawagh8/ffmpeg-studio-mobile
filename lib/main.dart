@@ -195,7 +195,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   bool audioSelectSpecificMode = false;
   List<String> subTracks = [];
   String embeddedSubMode = 'default';
-  int embeddedSubIndex = 0; selectedSubTracks = {};
+  int embeddedSubIndex = 0;
   Set<int> selectedSubTracks = {};
   String subSize = '';
   String subColor = '';
