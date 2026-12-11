@@ -528,7 +528,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
     });
 
-    final useEmbedded = cmd.contains('libsvtav1') || cmd.contains('libx265') || cmd.contains('libvpx') || cmd.contains('zscale') || cmd.toLowerCase().endsWith('.webp"') || cmd.toLowerCase().endsWith('.webp');
+    final useEmbedded = cmd.contains('libsvtav1') || cmd.contains('libx265') || cmd.contains('libvpx') || cmd.contains('libopus') || cmd.contains('zscale') || cmd.contains('_studio.') || cmd.toLowerCase().endsWith('.webp"') || cmd.toLowerCase().endsWith('.webp');
     if (useEmbedded) {
       final binPath = await _findEmbeddedFfmpegBin();
       if (binPath != null) {
