@@ -679,8 +679,22 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final binPath = await _findEmbeddedFfmpegBin();
       if (binPath != null) {
         final logBuf = StringBuffer();
-        final proc = await Process.start(binPath, _splitArgs(cmd), environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+        final runArgs = ['-progress', 'pipe:1', '-nostats', ..._splitArgs(cmd)];
+        final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
+        proc.stdout.transform(const SystemEncoding().decoder).listen((outChunk) {
+          final usMatches = RegExp(r'out_time_us=(\d+)').allMatches(outChunk).toList();
+          if (usMatches.isNotEmpty && mediaDurationSec > 0 && mounted && !_cancelRequested) {
+            final us = int.tryParse(usMatches.last.group(1)!) ?? 0;
+            final sec = us / 1000000.0;
+            final r = (sec / mediaDurationSec).clamp(0.0, 1.0);
+            final nowMs = DateTime.now().millisecondsSinceEpoch;
+            if (nowMs - _lastUiTick > 250 || r >= 0.99) {
+              _lastUiTick = nowMs;
+              setState(() { progress = r; statusText = '${(r * 100).toStringAsFixed(1)}%'; });
+            }
+          }
+        });
         proc.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
           logBuf.write(chunk);
           final matches = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(chunk).toList();
