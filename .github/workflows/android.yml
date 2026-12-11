@@ -43,7 +43,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so
-          key: ffmpeg-svtav1-opus-webp-zimg-arm64-v3
+          key: ffmpeg-svtav1-x265-opus-webp-zimg-arm64-v4
 
       - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
         if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
@@ -76,13 +76,20 @@ jobs:
           cmake -S opus -B opus/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DCMAKE_INSTALL_PREFIX=$PREFIX -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF -DCMAKE_BUILD_TYPE=Release
           ninja -C opus/build install
 
+          gh repo clone videolan/x265 x265 -- --depth 1 --branch 3.6
+          mkdir -p x265/build10 x265/build8
+          cmake -S x265/source -B x265/build10 -G Ninja -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_VERSION=$API -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a -DCMAKE_ANDROID_NDK=$NDK -DHIGH_BIT_DEPTH=ON -DEXPORT_C_API=OFF -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DCMAKE_BUILD_TYPE=Release
+          ninja -C x265/build10
+          cmake -S x265/source -B x265/build8 -G Ninja -DCMAKE_SYSTEM_NAME=Android -DCMAKE_SYSTEM_VERSION=$API -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a -DCMAKE_ANDROID_NDK=$NDK -DEXTRA_LIB="x265.a" -DEXTRA_LINK_FLAGS="-L../build10" -DLINKED_10BIT=ON -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DCMAKE_INSTALL_PREFIX=$PREFIX -DCMAKE_BUILD_TYPE=Release
+          ninja -C x265/build8 install
+
           gh repo clone sekrit-twc/zimg zimg -- --depth 1 --branch release-3.0.5
           cd zimg && ./autogen.sh && ./configure --host=$TARGET --prefix=$PREFIX --enable-static --disable-shared && make -j$(nproc) && make install && cd ..
 
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
 
           cd ffmpeg
-          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-libsvtav1             --enable-libwebp --enable-libopus --enable-libzimg             --enable-pic
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx265 --enable-libsvtav1             --enable-libwebp --enable-libopus --enable-libzimg             --enable-pic
           make -j$(nproc)
           $STRIP ffmpeg
           mkdir -p $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a
