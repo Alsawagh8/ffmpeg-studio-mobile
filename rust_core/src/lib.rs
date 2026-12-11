@@ -210,8 +210,12 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
                 _ => "420",
             };
             let is_10 = req.bit_depth == "10";
-            if is_hw && is_10 && vc_low.contains("hevc") && !ev.contains("-profile") {
-                args.extend(["-profile:v".into(), "main10".into()]);
+            if is_hw && is_10 && !ev.contains("-profile") {
+                if vc_low.contains("hevc") {
+                    args.extend(["-profile:v".into(), "main10".into()]);
+                } else if vc_low.contains("av1") {
+                    args.extend(["-profile:v".into(), "main".into()]);
+                }
             }
             let pf = if is_hw {
                 if is_10 && !vc_low.contains("264") { "p010le".to_string() } else { "nv12".to_string() }
@@ -346,6 +350,10 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         }
     }
 
+    let fmt_out = req.format.trim().to_lowercase();
+    if (fmt_out == "mp4" || fmt_out == "mov") && !req.extra_global_args.contains("movflags") && !req.extra_video_args.contains("movflags") {
+        args.extend(["-movflags".into(), "+frag_keyframe+empty_moov".into()]);
+    }
     args.push(req.output_path.clone());
     let warnings = check_compatibility(&req.format, &vc, &ac, req.is_arabic);
     let preview = format_cmd_preview(&args);
