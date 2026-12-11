@@ -290,11 +290,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     let mut vfs = Vec::new();
     if !req.vf_chain.trim().is_empty() {
         let mut chain = req.vf_chain.trim().to_string();
-        if chain.contains("zscale") && req.bit_depth == "10" && !chain.contains("format=") && !vc_low.starts_with("none") && vc_low != "copy" {
-            let sub = match req.chroma.as_str() { "422" => "422", "444" => "444", _ => "420" };
-            let fmt_str = if is_hw { "p010le".to_string() } else { format!("yuv{}p10le", sub) };
-            chain = format!("{},format={}", chain, fmt_str);
-        }
+
         vfs.push(chain);
     }
     if sm == 1 && !sp.is_empty() {
