@@ -328,7 +328,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         try {
           final eRes = await Process.run(bin, ['-hide_banner', '-encoders'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
           final eOut = '${eRes.stdout}\n${eRes.stderr}';
-          for (final vc in ['hevc_vulkan', 'h264_vulkan']) {
+          for (final vc in ['av1_vulkan', 'hevc_vulkan', 'h264_vulkan']) {
             if (eOut.contains(vc) && !found.contains('$vc (Vulkan)')) {
               found.insert(1, '$vc (Vulkan)');
             }
