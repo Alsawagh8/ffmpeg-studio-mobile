@@ -148,7 +148,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String thumbPath = '';
   String mediaDetails = '';
   String format = 'mkv';
-  String videoCodec = 'hevc_mediacodec (GPU)';
+  String videoCodec = 'copy';
   List<String> availableVideoCodecs = [
     'copy',
     'hevc_mediacodec (GPU)',
@@ -209,6 +209,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String imgFormat = 'avif';
   double imgQuality = 85;
   String decompCodec = '';
+  bool showDecompPanel = false;
   int extractTotalFrames = 0;
   int imgToolMode = 0;
   String extractVideoPath = '';
@@ -321,7 +322,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         setState(() {
           availableVideoCodecs = found;
           if (!availableVideoCodecs.contains(videoCodec)) {
-            videoCodec = availableVideoCodecs[1];
+            videoCodec = 'copy';
           }
         });
       }
@@ -336,7 +337,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       thumbPath = '';
       mediaDetails = '';
       format = 'mkv';
-      videoCodec = availableVideoCodecs.length > 1 ? availableVideoCodecs[1] : 'copy';
+      videoCodec = 'copy';
       crf = '';
       crfPreset = '';
       customCrf = false;
@@ -376,6 +377,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       subDelay = '';
       subLang = 'ara';
       vfChain = '';
+      decompCodec = '';
+      showDecompPanel = false;
       afChain = '';
       extraGlobal = '';
       extraVideo = '';
@@ -1215,32 +1218,84 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         ]),
         ),
         const SizedBox(height: 12),
-        _StyledDropdown<String>(
-          value: decompCodec,
-          labelText: ar ? 'فك ضغط الفيديو' : 'Video Decompression',
-          items: [
-            DropdownMenuItem(value: '', child: Text(ar ? 'بدون فك ضغط (وضع الترميز العادي)' : 'None (Normal Encoding)')),
-            DropdownMenuItem(value: 'ffv1', child: Text(ar ? 'فك الضغط مع الاحتفاظ بالجودة (FFV1)' : 'Lossless Decompression (FFV1)')),
-            DropdownMenuItem(value: 'rawvideo', child: Text(ar ? 'فك الضغط الكامل غير مضغوط (Raw Video)' : 'Full Uncompressed (Raw Video)')),
-          ],
-          onChanged: (v) {
-            if (v != null) {
-              setState(() {
-                decompCodec = v;
-                if (v.isNotEmpty) {
-                  preset = '';
-                  crf = '';
-                  crfPreset = '';
-                  customCrf = false;
-                  vBitrate = '';
-                  vBitratePreset = '';
-                  customVBitrate = false;
-                }
-              });
-              _refreshCommand();
-            }
-          },
+        OutlinedButton.icon(
+          onPressed: () => setState(() => showDecompPanel = !showDecompPanel),
+          icon: Icon(showDecompPanel ? Icons.expand_less : Icons.expand_more),
+          label: Text(
+            decompCodec.isEmpty
+                ? (ar ? 'فك ضغط الفيديو' : 'Video Decompression')
+                : (decompCodec == 'ffv1'
+                    ? (ar ? 'فك ضغط الفيديو: احتفاظ بالجودة (FFV1)' : 'Decompression: Lossless (FFV1)')
+                    : (ar ? 'فك ضغط الفيديو: غير مضغوط (Raw)' : 'Decompression: Uncompressed (Raw)')),
+          ),
         ),
+        if (showDecompPanel) ...[
+          const SizedBox(height: 8),
+          Container(
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: Colors.grey.withValues(alpha: 0.35)),
+            ),
+            child: Column(
+              children: [
+                for (final opt in [
+                  MapEntry('ffv1', ar ? 'فك الضغط مع الاحتفاظ بالجودة (FFV1)' : 'Lossless Decompression (FFV1)'),
+                  MapEntry('rawvideo', ar ? 'فك الضغط الكامل غير مضغوط (Raw Video)' : 'Full Uncompressed (Raw Video)'),
+                ])
+                  InkWell(
+                    borderRadius: BorderRadius.circular(14),
+                    onTap: () {
+                      setState(() {
+                        decompCodec = (decompCodec == opt.key) ? '' : opt.key;
+                        if (decompCodec.isNotEmpty) {
+                          preset = '';
+                          crf = '';
+                          crfPreset = '';
+                          customCrf = false;
+                          vBitrate = '';
+                          vBitratePreset = '';
+                          customVBitrate = false;
+                        }
+                      });
+                      _refreshCommand();
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 22,
+                            height: 22,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(6),
+                              border: Border.all(
+                                color: decompCodec == opt.key ? Theme.of(context).colorScheme.primary : Colors.grey,
+                                width: 2,
+                              ),
+                            ),
+                            child: decompCodec == opt.key
+                                ? Center(
+                                    child: Container(
+                                      width: 10,
+                                      height: 10,
+                                      decoration: BoxDecoration(
+                                        color: Theme.of(context).colorScheme.primary,
+                                        shape: BoxShape.circle,
+                                      ),
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text(opt.value, style: const TextStyle(fontSize: 13.5))),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
