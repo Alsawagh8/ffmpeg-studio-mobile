@@ -217,6 +217,15 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String mergeFps = '24';
   bool customMergeFps = false;
   String mergeCodec = 'hevc_mediacodec';
+  int imgToolMode = 0;
+  String extractVideoPath = '';
+  String extractFpsMode = 'all';
+  String extractImgFmt = 'jpg';
+  List<String> mergeImgPaths = [];
+  String mergeFpsPreset = '24';
+  String mergeFps = '24';
+  bool customMergeFps = false;
+  String mergeCodec = 'hevc_mediacodec';
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
@@ -1528,6 +1537,47 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     });
   }
 
+  Future<void> _prepareExtractFramesCommand() async {
+    if (extractVideoPath.isEmpty) return;
+    Directory baseDir = Platform.isAndroid ? Directory('/storage/emulated/0/Download/FFmpegStudio') : await getApplicationDocumentsDirectory();
+    final vidName = extractVideoPath.split('/').last.replaceAll(RegExp(r'\.[^.]+\$'), '');
+    final framesDir = Directory('${baseDir.path}/${vidName}_frames');
+    if (!await framesDir.exists()) await framesDir.create(recursive: true);
+    final vfPart = extractFpsMode == 'all' ? '' : '-vf fps=$extractFpsMode ';
+    final encPart = extractImgFmt == 'jpg' ? '-c:v mjpeg -q:v 2' : (extractImgFmt == 'webp' ? '-c:v libwebp -quality 92 -compression_level 1' : '-c:v png -compression_level 1');
+    setState(() {
+      cmdCtrl.text = 'ffmpeg -y -i "$extractVideoPath" $vfPart$encPart "${framesDir.path}/frame_%06d.$extractImgFmt"';
+      statusText = '';
+    });
+  }
+
+  Future<void> _prepareMergeImagesCommand() async {
+    if (mergeImgPaths.isEmpty) return;
+    final fpsVal = (double.tryParse(mergeFps.trim()) ?? 24.0).clamp(0.1, 240.0);
+    Directory baseDir = Platform.isAndroid ? Directory('/storage/emulated/0/Download/FFmpegStudio') : await getApplicationDocumentsDirectory();
+    if (!await baseDir.exists()) await baseDir.create(recursive: true);
+    final tmpDir = await getTemporaryDirectory();
+    final listFile = File('${tmpDir.path}/ff_img_list_${DateTime.now().millisecondsSinceEpoch}.txt');
+    final sorted = List<String>.from(mergeImgPaths)..sort();
+    final durPerFrame = (1.0 / fpsVal).toStringAsFixed(6);
+    final sb = StringBuffer();
+    for (final p in sorted) {
+      final safeP = p.replaceAll("'", "'\\''");
+      sb.writeln("file '$safeP'");
+      sb.writeln("duration $durPerFrame");
+    }
+    sb.writeln("file '${sorted.last.replaceAll("'", "'\\''")}'");
+    await listFile.writeAsString(sb.toString());
+    final outVid = '${baseDir.path}/merged_images_${DateTime.now().millisecondsSinceEpoch}.mp4';
+    final vEnc = mergeCodec.contains('mediacodec') ? '-c:v $mergeCodec -b:v 8000k -pix_fmt nv12' : '-c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p';
+    final fpsStr = mergeFps.trim().isEmpty ? '24' : mergeFps.trim();
+    setState(() {
+      mediaDurationSec = sorted.length / fpsVal;
+      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -r $fpsStr $vEnc "$outVid"';
+      statusText = '';
+    });
+  }
+
   Widget _buildImagesTab() {
     final cleanImgName = inputPath.isEmpty ? '' : inputPath.split('/').last;
     final cleanVidName = extractVideoPath.isEmpty ? '' : extractVideoPath.split('/').last;
@@ -1578,7 +1628,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           FilledButton.icon(
             onPressed: () async {
               final res = await FilePicker.platform.pickFiles(type: FileType.video);
-              if (res != null && res.files.single.path != null) { final vp = res.files.single.path!; setState(() => extractVideoPath = vp); await _prepareExtractFramesCommand(); }
+              if (res != null && res.files.single.path != null) { final vp = res.files.single.path!; setState(() => extractVideoPath = vp); await _probeMedia(vp); await _prepareExtractFramesCommand(); }
             },
             icon: const Icon(Icons.video_library),
             label: Text(ar ? 'اختر فيديو لاستخراج صوره' : 'Select Video to Extract Frames'),
