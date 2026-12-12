@@ -732,7 +732,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           final fpsM = RegExp(r'fps=\s*([\d.]+)').allMatches(text).toList();
           if (fpsM.isNotEmpty) {
             final fVal = double.tryParse(fpsM.last.group(1)!) ?? 0;
-            if (fVal > 0) curFps = '${fVal.toStringAsFixed(0)} fps';
+            if (fVal > 0) {
+              curFps = '${fVal.toStringAsFixed(0)} fps';
+              final srcFps = double.tryParse(RegExp(r'([\d.]+)\s*fps').firstMatch(mediaInfoText)?.group(1) ?? '') ?? 23.976;
+              if (srcFps > 0) curSpeed = '${(fVal / srcFps).toStringAsFixed(2)}x';
+            }
           }
           final spdM = RegExp(r'speed=\s*([\d.]+)x').allMatches(text).toList();
           if (spdM.isNotEmpty) {
@@ -823,7 +827,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         setState(() {
           isRunning = false;
           if (_cancelRequested) {
-            statusText = ar ? '⏹️ تم إيقاف التحويل بنظافة (q).' : '⏹️ Stopped cleanly (q).';
+            statusText = ar ? '⏹️ تم إيقاف التحويل (q).' : '⏹️ Stopped cleanly (q).';
           } else if (code == 0) {
             _lastFullLog = logBuf.toString();
             _scanMediaFile(cmd);
