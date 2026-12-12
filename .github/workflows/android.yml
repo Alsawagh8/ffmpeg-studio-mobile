@@ -40,85 +40,6 @@ jobs:
           rm -rf test
           flutter analyze --no-fatal-infos
 
-      - name: Cache FFmpeg + SVT-AV1 ARM64 Binary
-        id: cache-ffmpeg-svt
-        uses: actions/cache@v4
-        with:
-          path: android/app/src/main/jniLibs/arm64-v8a
-          key: ffmpeg-svtav1-x265-x264-vpx-opus-webp-zimg-vulkan-arm64-v11
-
-      - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
-        if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          (sudo apt-get update || (sleep 3 && sudo apt-get update)) && sudo apt-get install -y --fix-missing nasm yasm cmake ninja-build pkg-config autoconf automake libtool
-          export NDK=$(ls -d /usr/local/lib/android/sdk/ndk/* | sort -V | tail -n 1)
-          export TOOLCHAIN=$NDK/toolchains/llvm/prebuilt/linux-x86_64
-          export TARGET=aarch64-linux-android
-          export API=26
-          export CC=$TOOLCHAIN/bin/${TARGET}${API}-clang
-          export CXX=$TOOLCHAIN/bin/${TARGET}${API}-clang++
-          export AR=$TOOLCHAIN/bin/llvm-ar
-          export RANLIB=$TOOLCHAIN/bin/llvm-ranlib
-          export STRIP=$TOOLCHAIN/bin/llvm-strip
-          export SYSROOT=$TOOLCHAIN/sysroot
-          export PREFIX=/tmp/android-arm64-prefix
-          mkdir -p $PREFIX /tmp/build_ff && cd /tmp/build_ff
-
-          gh repo clone AOMediaCodec/SVT-AV1 SVT-AV1 -- --depth 1 --branch v2.3.0
-          cmake -S SVT-AV1 -B SVT-AV1/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DBUILD_APPS=OFF             -DBUILD_TESTING=OFF             -DCMAKE_BUILD_TYPE=Release
-          ninja -C SVT-AV1/build install
-
-          gh repo clone webmproject/libwebp libwebp -- --depth 1 --branch v1.4.0
-          export ANDROID_NDK=$NDK && cmake -S libwebp -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DANDROID_NDK=$NDK -B libwebp/build -G Ninja             -DCMAKE_SYSTEM_NAME=Android             -DCMAKE_SYSTEM_VERSION=$API             -DCMAKE_ANDROID_ARCH_ABI=arm64-v8a             -DCMAKE_ANDROID_NDK=$NDK             -DCMAKE_INSTALL_PREFIX=$PREFIX             -DBUILD_SHARED_LIBS=OFF             -DWEBP_BUILD_ANIM_UTILS=OFF -DWEBP_BUILD_CWEBP=OFF -DWEBP_BUILD_DWEBP=OFF             -DWEBP_BUILD_GIF2WEBP=OFF -DWEBP_BUILD_IMG2WEBP=OFF -DWEBP_BUILD_VWEBP=OFF             -DWEBP_BUILD_WEBPINFO=OFF -DWEBP_BUILD_WEBPMUX=OFF -DWEBP_BUILD_EXTRAS=OFF             -DCMAKE_BUILD_TYPE=Release
-          ninja -C libwebp/build install
-
-          gh repo clone xiph/opus opus -- --depth 1 --branch v1.5.2
-          cmake -S opus -B opus/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DCMAKE_INSTALL_PREFIX=$PREFIX -DBUILD_SHARED_LIBS=OFF -DOPUS_BUILD_TESTING=OFF -DOPUS_BUILD_PROGRAMS=OFF -DCMAKE_BUILD_TYPE=Release
-          ninja -C opus/build install
-
-          pip install --quiet cmake==3.28.3 && hash -r
-          gh repo clone mirror/x264 x264 -- --depth 1
-          cd x264 && CC=$CC AR=$AR RANLIB=$RANLIB STRIP=$STRIP ./configure --host=$TARGET --prefix=$PREFIX --enable-static --enable-pic --disable-cli --disable-asm --bit-depth=all --chroma-format=all && make -j$(nproc) && make install && cd ..
-
-          gh repo clone videolan/x265 x265 -- --depth 1
-          sed -i "s/FATAL_ERROR/WARNING/g" x265/source/CMakeLists.txt
-          mkdir -p x265/build10 x265/build8
-          cmake -S x265/source -B x265/build10 -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DENABLE_ASSEMBLY=OFF -DENABLE_LIBNUMA=OFF -DENABLE_HDR10_PLUS=OFF -DHIGH_BIT_DEPTH=ON -DEXPORT_C_API=OFF -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DCMAKE_BUILD_TYPE=Release
-          ninja -C x265/build10
-          cmake -S x265/source -B x265/build8 -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DCMAKE_POLICY_VERSION_MINIMUM=3.5 -DENABLE_ASSEMBLY=OFF -DENABLE_LIBNUMA=OFF -DENABLE_HDR10_PLUS=OFF -DEXTRA_LIB="x265.a" -DEXTRA_LINK_FLAGS="-L../build10" -DLINKED_10BIT=ON -DENABLE_SHARED=OFF -DENABLE_CLI=OFF -DCMAKE_INSTALL_PREFIX=$PREFIX -DCMAKE_BUILD_TYPE=Release
-          ninja -C x265/build8 install
-          cp x265/build10/libx265.a $PREFIX/lib/libx265_main10.a
-          mkdir -p $PREFIX/lib/pkgconfig
-          printf "prefix=%s\nexec_prefix=\${prefix}\nlibdir=\${exec_prefix}/lib\nincludedir=\${prefix}/include\n\nName: x265\nDescription: H.265/HEVC video encoder\nVersion: 3.6\nLibs: -L\${libdir} -lx265 -lx265_main10\nLibs.private: -lstdc++ -lm -ldl\nCflags: -I\${includedir}\n" "$PREFIX" > $PREFIX/lib/pkgconfig/x265.pc
-
-          gh repo clone webmproject/libvpx libvpx -- --depth 1 --branch v1.14.1
-          cd libvpx && CC=$CC CXX=$CXX AR=$AR LD=$CXX STRIP=$STRIP ./configure --target=arm64-android-gcc --prefix=$PREFIX --enable-static --disable-shared --disable-examples --disable-tools --disable-docs --disable-unit-tests --enable-vp8 --enable-vp9 --enable-vp9-highbitdepth --enable-pic && make -j$(nproc) && make install && cd ..
-
-          gh repo clone sekrit-twc/zimg zimg -- --depth 1 --branch release-3.0.5
-          cd zimg && ./autogen.sh && ./configure --host=$TARGET --prefix=$PREFIX --enable-static --disable-shared && make -j$(nproc) && make install && cd ..
-
-          if [ -d "$NDK/sources/third_party/shaderc" ]; then
-            $NDK/ndk-build -C "$NDK/sources/third_party/shaderc" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT="$NDK/sources/third_party/shaderc/Android.mk" APP_ABI=arm64-v8a APP_PLATFORM=android-$API APP_STL=c++_static libshaderc_combined -j$(nproc)
-            mkdir -p $PREFIX/include $PREFIX/lib/pkgconfig
-            cp -r "$NDK/sources/third_party/shaderc/include/"* $PREFIX/include/
-            cp -f "$NDK/sources/third_party/shaderc/libs/c++_static/arm64-v8a/libshaderc.a" $PREFIX/lib/libshaderc.a
-            printf "prefix=%s\nlibdir=\${prefix}/lib\nincludedir=\${prefix}/include\n\nName: shaderc\nDescription: Google shaderc\nVersion: 2024.1\nLibs: -L\${libdir} -lshaderc -lstdc++ -lm\nCflags: -I\${includedir}\n" "$PREFIX" > $PREFIX/lib/pkgconfig/shaderc.pc
-          fi
-
-          gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
-
-          cd ffmpeg
-          python3 -c 'import re; p="libavfilter/vulkan_shaderc.c"; s=open(p).read(); s,n=re.subn(r"(\w+)\s*=\s*shaderc_compile_options_initialize\(\);", r"\1 = shaderc_compile_options_initialize(); shaderc_compile_options_add_macro_definition(\1, "_Bool", 5, "bool", 4);", s, count=1); assert n==1; open(p,"w").write(s)' && grep -n "_Bool" libavfilter/vulkan_shaderc.c
-          sed -i 's/_Bool/bool/g' libavfilter/vf_nlmeans_vulkan.c || true
-          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ld=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx264 --enable-libx265 --enable-libsvtav1             --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg --enable-vulkan --enable-libshaderc             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
-          make -j$(nproc)
-          $STRIP ffmpeg
-          mkdir -p $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a
-          cp ffmpeg $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/libffmpeg_exec.so
-          find $TOOLCHAIN -name "libc++_shared.so" | grep "aarch64" | head -n 1 | xargs -I {} cp {} $GITHUB_WORKSPACE/android/app/src/main/jniLibs/arm64-v8a/
-
       - name: Build Rust Core for Android ABIs
         working-directory: rust_core
         run: |
@@ -133,8 +54,6 @@ jobs:
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts || true
           NDK_VER=$(ls "$ANDROID_HOME/ndk" | sort -V | tail -n 1)
           if [ -n "$NDK_VER" ]; then sed -i "s/ndkVersion = flutter.ndkVersion/ndkVersion = \"$NDK_VER\"/" android/app/build.gradle.kts || true; fi
-          echo "ffmpegKitExtendedBundle=full" >> android/gradle.properties
-          echo "ffmpegKitExtendedLicense=gpl" >> android/gradle.properties
           python3 -c 'import os; p="android/app/build.gradle.kts" if os.path.exists("android/app/build.gradle.kts") else "android/app/build.gradle"; s=open(p).read(); s=s.replace("android {", "android {\n    packaging { jniLibs { useLegacyPackaging = true } }", 1); open(p,"w").write(s)'
           sed -i 's/android:label="ffmpeg_studio"/android:label="FFmpeg Studio"/g' android/app/src/main/AndroidManifest.xml
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); perms="\n    ".join(["<uses-permission android:name=\"android.permission."+x+"\"/>" for x in ["READ_EXTERNAL_STORAGE","WRITE_EXTERNAL_STORAGE","READ_MEDIA_VIDEO","READ_MEDIA_AUDIO","READ_MEDIA_IMAGES"]]); s=s.replace("<application", perms+"\n    <application android:requestLegacyExternalStorage=\"true\"", 1); open(p,"w").write(s)'
