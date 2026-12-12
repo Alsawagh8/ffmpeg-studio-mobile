@@ -1602,7 +1602,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String _wrapVulkanFilter(String coreFilter) {
     final upFmt = bitDepth == '10' ? 'p010le' : 'nv12';
     final isVkEnc = videoCodec.toLowerCase().contains('_vulkan') && decompCodec.isEmpty;
-    return isVkEnc ? 'format=$upFmt,hwupload,$coreFilter' : 'format=$upFmt,hwupload,$coreFilter,hwdownload';
+    return isVkEnc ? 'format=$upFmt,hwupload,$coreFilter' : 'format=$upFmt,hwupload,$coreFilter,hwdownload,format=$upFmt';
   }
 
   String _buildScaleFilter(int longEdge, int shortEdge) {
