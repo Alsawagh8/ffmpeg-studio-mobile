@@ -688,7 +688,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       isRunning = true;
       _cancelRequested = false;
       progress = 0.0;
-      statusText = ar ? '⏳ جاري المعالجة...' : '⏳ Encoding...';
+      statusText = '0.0%';
     });
 
     final useEmbedded = !cmd.contains('_mediacodec');
@@ -697,64 +697,69 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       if (binPath != null) {
         final logLines = <String>[];
         final logBuf = StringBuffer();
-        final tmpDir = await getTemporaryDirectory();
-        final progFile = File('${tmpDir.path}/ffprog_${DateTime.now().millisecondsSinceEpoch}.txt');
         final baseArgs = _splitArgs(cmd);
-        final runArgs = baseArgs.isNotEmpty && baseArgs.first == '-y' ? ['-y', '-progress', progFile.path, ...baseArgs.sublist(1)] : ['-progress', progFile.path, ...baseArgs];
+        final runArgs = baseArgs.isNotEmpty && baseArgs.first == '-y'
+            ? ['-y', '-progress', 'pipe:1', ...baseArgs.sublist(1)]
+            : ['-progress', 'pipe:1', ...baseArgs];
         final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
-        bool polling = true;
-        final startMs = DateTime.now().millisecondsSinceEpoch;
+
+        int totalInputBytes = 0;
+        try { if (inputPath.isNotEmpty && await File(inputPath).exists()) totalInputBytes = await File(inputPath).length(); } catch (_) {}
+        int baseReadBytes = -1;
+        bool hasRealTime = false;
         double currentRatio = 0.0;
-        String outFilePath = '';
-        if (baseArgs.isNotEmpty) outFilePath = baseArgs.last;
-        int inputBytes = 0;
-        try { if (inputPath.isNotEmpty && await File(inputPath).exists()) inputBytes = await File(inputPath).length(); } catch (_) {}
 
-        () async {
-          while (polling && mounted && !_cancelRequested && myGen == _runGen) {
-            await Future.delayed(const Duration(milliseconds: 400));
-            if (!polling || !mounted || _cancelRequested || myGen != _runGen) break;
-            double? realRatio;
-            try {
-              if (await progFile.exists()) {
-                final txt = await progFile.readAsString();
-                final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(txt).toList();
-                if (usM.isNotEmpty && mediaDurationSec > 0) {
-                  final val = int.tryParse(usM.last.group(1)!) ?? 0;
-                  final sec = val / 1000000.0;
-                  if (sec > 0) realRatio = (sec / mediaDurationSec).clamp(0.0, 0.995);
-                }
-              }
-            } catch (_) {}
-
-            if (realRatio != null && realRatio > currentRatio) {
-              currentRatio = realRatio;
-            } else {
-              double outEst = 0.0;
-              try {
-                if (outFilePath.isNotEmpty && inputBytes > 0 && await File(outFilePath).exists()) {
-                  final outSz = await File(outFilePath).length();
-                  if (outSz > 0) outEst = (outSz / (inputBytes * 0.45)).clamp(0.0, 0.95);
-                }
-              } catch (_) {}
-              final elapsedSec = (DateTime.now().millisecondsSinceEpoch - startMs) / 1000.0;
-              final estTotalSec = (mediaDurationSec > 0 ? mediaDurationSec * 1.5 : 120.0);
-              final timeEst = (elapsedSec / estTotalSec).clamp(0.0, 0.92);
-              final candidate = outEst > timeEst ? outEst : timeEst;
-              if (candidate > currentRatio && currentRatio < 0.96) {
-                currentRatio = (currentRatio + ((candidate - currentRatio) * 0.25)).clamp(0.005, 0.96);
-              }
-            }
-
-            if (currentRatio > 0 && mounted && myGen == _runGen && !_cancelRequested) {
+        proc.stdout.transform(const SystemEncoding().decoder).listen((chunk) {
+          if (!mounted || myGen != _runGen || _cancelRequested) return;
+          final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(chunk).toList();
+          if (usM.isNotEmpty && mediaDurationSec > 0) {
+            final val = int.tryParse(usM.last.group(1)!) ?? 0;
+            final sec = val / 1000000.0;
+            if (sec > 0) {
+              hasRealTime = true;
+              final r = (sec / mediaDurationSec).clamp(0.0, 0.999);
+              currentRatio = r;
               setState(() {
-                progress = currentRatio;
-                statusText = '${(currentRatio * 100).toStringAsFixed(1)}%';
+                progress = r;
+                statusText = '${(r * 100).toStringAsFixed(1)}%';
               });
             }
           }
+        });
+
+        bool polling = true;
+        () async {
+          while (polling && mounted && !_cancelRequested && myGen == _runGen) {
+            await Future.delayed(const Duration(milliseconds: 350));
+            if (!polling || !mounted || _cancelRequested || myGen != _runGen || hasRealTime) break;
+            try {
+              if (totalInputBytes > 0) {
+                final ioFile = File('/proc/${proc.pid}/io');
+                if (await ioFile.exists()) {
+                  final rM = RegExp(r'read_bytes:\s*(\d+)').firstMatch(await ioFile.readAsString());
+                  if (rM != null) {
+                    final rb = int.tryParse(rM.group(1)!) ?? 0;
+                    if (baseReadBytes < 0) {
+                      baseReadBytes = rb;
+                    } else if (rb > baseReadBytes) {
+                      final effectiveTotal = (totalInputBytes - baseReadBytes).clamp(1, totalInputBytes);
+                      final r = ((rb - baseReadBytes) / effectiveTotal).clamp(0.0, 0.98);
+                      if (r > currentRatio) {
+                        currentRatio = r;
+                        setState(() {
+                          progress = r;
+                          statusText = '${(r * 100).toStringAsFixed(1)}%';
+                        });
+                      }
+                    }
+                  }
+                }
+              }
+            } catch (_) {}
+          }
         }();
+
         proc.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
           for (final l in chunk.split(RegExp(r'[\r\n]+'))) {
             if (l.trim().isEmpty) continue;
@@ -766,7 +771,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         final code = await proc.exitCode;
         polling = false;
         _activeProcess = null;
-        try { if (await progFile.exists()) await progFile.delete(); } catch (_) {}
         if (!mounted || myGen != _runGen) return;
         setState(() {
           isRunning = false;
@@ -1513,8 +1517,16 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
               const SizedBox(width: 8),
               OutlinedButton.icon(onPressed: isRunning ? _stopEncoding : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
-              const Spacer(),
-              Flexible(child: Text(statusText, overflow: TextOverflow.ellipsis)),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: ar ? Alignment.centerLeft : Alignment.centerRight,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold)),
+                  ),
+                ),
+              ),
             ]),
           ],
         ),
