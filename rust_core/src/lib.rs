@@ -198,7 +198,9 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         }
 
         let ev = req.extra_video_args.trim();
-        if vc_low.starts_with("prores") {
+        if vc_low.starts_with("ffv1") {
+            args.extend(["-level".into(), "3".into(), "-slices".into(), "4".into(), "-g".into(), "1".into()]);
+        } else if vc_low.starts_with("prores") {
             let prof = if req.video_codec.contains("Proxy") { "0" }
                 else if req.video_codec.contains("LT") { "1" }
                 else if req.video_codec.contains("Standard") { "2" }

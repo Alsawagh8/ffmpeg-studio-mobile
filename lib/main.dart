@@ -208,6 +208,15 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String extraVideo = '';
   String imgFormat = 'avif';
   double imgQuality = 85;
+  int imgToolMode = 0;
+  String extractVideoPath = '';
+  String extractFpsMode = 'all';
+  String extractImgFmt = 'jpg';
+  List<String> mergeImgPaths = [];
+  String mergeFpsPreset = '24';
+  String mergeFps = '24';
+  bool customMergeFps = false;
+  String mergeCodec = 'hevc_mediacodec';
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
@@ -1077,7 +1086,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               setState(() {
                 videoCodec = v;
                 preset = '';
-                if (v == 'copy' || v.startsWith('prores')) {
+                if (v == 'copy' || v.startsWith('prores') || v.startsWith('ffv1')) {
                   crf = '';
                   crfPreset = '';
                   customCrf = false;
@@ -1478,132 +1487,187 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     });
   }
 
+  Future<void> _prepareExtractFramesCommand() async {
+    if (extractVideoPath.isEmpty) return;
+    Directory baseDir = Platform.isAndroid ? Directory('/storage/emulated/0/Download/FFmpegStudio') : await getApplicationDocumentsDirectory();
+    final vidName = extractVideoPath.split('/').last.replaceAll(RegExp(r'\.[^.]+\$'), '');
+    final framesDir = Directory('${baseDir.path}/${vidName}_frames');
+    if (!await framesDir.exists()) await framesDir.create(recursive: true);
+    final vfPart = extractFpsMode == 'all' ? '' : '-vf fps=$extractFpsMode ';
+    final encPart = extractImgFmt == 'jpg' ? '-c:v mjpeg -q:v 2' : (extractImgFmt == 'webp' ? '-c:v libwebp -quality 92 -compression_level 1' : '-c:v png -compression_level 1');
+    setState(() {
+      cmdCtrl.text = 'ffmpeg -y -i "$extractVideoPath" $vfPart$encPart "${framesDir.path}/frame_%06d.$extractImgFmt"';
+      statusText = '';
+    });
+  }
+
+  Future<void> _prepareMergeImagesCommand() async {
+    if (mergeImgPaths.isEmpty) return;
+    final fpsVal = (double.tryParse(mergeFps.trim()) ?? 24.0).clamp(0.1, 240.0);
+    Directory baseDir = Platform.isAndroid ? Directory('/storage/emulated/0/Download/FFmpegStudio') : await getApplicationDocumentsDirectory();
+    if (!await baseDir.exists()) await baseDir.create(recursive: true);
+    final tmpDir = await getTemporaryDirectory();
+    final listFile = File('${tmpDir.path}/ff_img_list_${DateTime.now().millisecondsSinceEpoch}.txt');
+    final sorted = List<String>.from(mergeImgPaths)..sort();
+    final durPerFrame = (1.0 / fpsVal).toStringAsFixed(6);
+    final sb = StringBuffer();
+    for (final p in sorted) {
+      final safeP = p.replaceAll("'", "'\\''");
+      sb.writeln("file '$safeP'");
+      sb.writeln("duration $durPerFrame");
+    }
+    sb.writeln("file '${sorted.last.replaceAll("'", "'\\''")}'");
+    await listFile.writeAsString(sb.toString());
+    final outVid = '${baseDir.path}/merged_images_${DateTime.now().millisecondsSinceEpoch}.mp4';
+    final vEnc = mergeCodec.contains('mediacodec') ? '-c:v $mergeCodec -b:v 8000k -pix_fmt nv12' : '-c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p';
+    final fpsStr = mergeFps.trim().isEmpty ? '24' : mergeFps.trim();
+    setState(() {
+      mediaDurationSec = sorted.length / fpsVal;
+      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -r $fpsStr $vEnc "$outVid"';
+      statusText = '';
+    });
+  }
+
   Widget _buildImagesTab() {
     final cleanImgName = inputPath.isEmpty ? '' : inputPath.split('/').last;
+    final cleanVidName = extractVideoPath.isEmpty ? '' : extractVideoPath.split('/').last;
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        FilledButton.icon(
-          onPressed: () async {
-            final res = await FilePicker.platform.pickFiles(type: FileType.image, allowCompression: false);
-            if (res != null && res.files.single.path != null) {
-              setState(() => inputPath = res.files.single.path!);
-              await _prepareImageCommand();
-            }
-          },
-          icon: const Icon(Icons.image_search),
-          label: Text(ar ? 'اختر صورة' : 'Select Image'),
-        ),
-        if (cleanImgName.isNotEmpty) ...[
-          const SizedBox(height: 8),
-          Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(cleanImgName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
-        ],
-        const SizedBox(height: 16),
-        _StyledDropdown<String>(
-          value: imgFormat,
-          labelText: ar ? 'صيغة الصورة' : 'Image Format',
-          items: const [
-            DropdownMenuItem(value: 'webp', child: Text('WebP')),
-            DropdownMenuItem(value: 'avif', child: Text('AVIF (ضغط حديث فائق)')),
-            DropdownMenuItem(value: 'jpg', child: Text('JPEG (JPG)')),
-            DropdownMenuItem(value: 'png', child: Text('PNG (بدون فقدان)')),
+        SegmentedButton<int>(
+          segments: [
+            ButtonSegment(value: 0, label: Text(ar ? 'تحويل صورة' : 'Convert', style: const TextStyle(fontSize: 12))),
+            ButtonSegment(value: 1, label: Text(ar ? 'استخراج فريمات' : 'Extract Frames', style: const TextStyle(fontSize: 12))),
+            ButtonSegment(value: 2, label: Text(ar ? 'دمج صور لفيديو' : 'Images -> Video', style: const TextStyle(fontSize: 12))),
           ],
-          onChanged: (v) async {
-            if (v != null) {
-              setState(() => imgFormat = v);
-              await _prepareImageCommand();
-            }
-          },
+          selected: {imgToolMode},
+          onSelectionChanged: (s) => setState(() => imgToolMode = s.first),
         ),
         const SizedBox(height: 16),
-        Text('${ar ? "جودة الصورة" : "Image Quality"}: ${imgQuality.toInt()}%'),
-        Slider(
-          value: imgQuality,
-          min: 10,
-          max: 100,
-          divisions: 18,
-          label: '${imgQuality.toInt()}%',
-          onChanged: (v) async {
-            setState(() => imgQuality = v);
-            await _prepareImageCommand();
-          },
-        ),
+        if (imgToolMode == 0) ...[
+          FilledButton.icon(
+            onPressed: () async {
+              final res = await FilePicker.platform.pickFiles(type: FileType.image, allowCompression: false);
+              if (res != null && res.files.single.path != null) { setState(() => inputPath = res.files.single.path!); await _prepareImageCommand(); }
+            },
+            icon: const Icon(Icons.image_search),
+            label: Text(ar ? 'اختر صورة' : 'Select Image'),
+          ),
+          if (cleanImgName.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(cleanImgName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
+          ],
+          const SizedBox(height: 16),
+          _StyledDropdown<String>(
+            value: imgFormat,
+            labelText: ar ? 'صيغة الصورة' : 'Image Format',
+            items: const [
+              DropdownMenuItem(value: 'webp', child: Text('WebP')),
+              DropdownMenuItem(value: 'avif', child: Text('AVIF (ضغط حديث فائق)')),
+              DropdownMenuItem(value: 'jpg', child: Text('JPEG (JPG)')),
+              DropdownMenuItem(value: 'png', child: Text('PNG (بدون فقدان)')),
+            ],
+            onChanged: (v) async { if (v != null) { setState(() => imgFormat = v); await _prepareImageCommand(); } },
+          ),
+          if (imgFormat != 'png') ...[
+            const SizedBox(height: 16),
+            Text(ar ? 'جودة الصورة: ${imgQuality.toInt()}%' : 'Image Quality: ${imgQuality.toInt()}%', style: const TextStyle(fontWeight: FontWeight.w600)),
+            Slider(value: imgQuality, min: 10, max: 100, divisions: 18, label: '${imgQuality.toInt()}%', onChanged: (v) async { setState(() => imgQuality = v); await _prepareImageCommand(); }),
+          ],
+        ] else if (imgToolMode == 1) ...[
+          FilledButton.icon(
+            onPressed: () async {
+              final res = await FilePicker.platform.pickFiles(type: FileType.video);
+              if (res != null && res.files.single.path != null) { final vp = res.files.single.path!; setState(() => extractVideoPath = vp); await _probeMedia(vp); await _prepareExtractFramesCommand(); }
+            },
+            icon: const Icon(Icons.video_library),
+            label: Text(ar ? 'اختر فيديو لاستخراج صوره' : 'Select Video to Extract Frames'),
+          ),
+          if (cleanVidName.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(cleanVidName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
+          ],
+          const SizedBox(height: 14),
+          _StyledDropdown<String>(
+            value: extractFpsMode,
+            labelText: ar ? 'معدل استخراج الفريمات' : 'Frame Extraction Rate',
+            items: [
+              DropdownMenuItem(value: 'all', child: Text(ar ? 'كل الفريمات (All Frames)' : 'All Frames')),
+              DropdownMenuItem(value: '1', child: Text(ar ? 'فريم واحد كل ثانية (1 fps)' : '1 frame/sec (1 fps)')),
+              DropdownMenuItem(value: '5', child: Text(ar ? '5 فريمات في الثانية (5 fps)' : '5 frames/sec (5 fps)')),
+              DropdownMenuItem(value: '10', child: Text(ar ? '10 فريمات في الثانية (10 fps)' : '10 frames/sec (10 fps)')),
+            ],
+            onChanged: (v) async { if (v != null) { setState(() => extractFpsMode = v); await _prepareExtractFramesCommand(); } },
+          ),
+          const SizedBox(height: 12),
+          _StyledDropdown<String>(
+            value: extractImgFmt,
+            labelText: ar ? 'صيغة الصور المستخرجة' : 'Extracted Image Format',
+            items: [
+              DropdownMenuItem(value: 'jpg', child: Text(ar ? 'JPG جودة عالية (الأسرع والأخف)' : 'JPG High Quality (Fastest)')),
+              DropdownMenuItem(value: 'webp', child: Text(ar ? 'WebP سريع (حجم صغير)' : 'WebP Fast')),
+              DropdownMenuItem(value: 'png', child: Text(ar ? 'PNG سريع (بدون فقدان)' : 'PNG Fast Lossless')),
+            ],
+            onChanged: (v) async { if (v != null) { setState(() => extractImgFmt = v); await _prepareExtractFramesCommand(); } },
+          ),
+        ] else ...[
+          FilledButton.icon(
+            onPressed: () async {
+              final res = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: true, allowCompression: false);
+              if (res != null && res.paths.whereType<String>().isNotEmpty) { setState(() => mergeImgPaths = res.paths.whereType<String>().toList()); await _prepareMergeImagesCommand(); }
+            },
+            icon: const Icon(Icons.collections),
+            label: Text(ar ? 'اختر مجموعة صور للدمج' : 'Select Images to Merge'),
+          ),
+          if (mergeImgPaths.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Center(child: Text(ar ? 'تم تحديد ${mergeImgPaths.length} صورة' : '${mergeImgPaths.length} images selected', style: const TextStyle(fontWeight: FontWeight.bold))),
+          ],
+          const SizedBox(height: 14),
+          _StyledDropdown<String>(
+            value: mergeFpsPreset,
+            labelText: ar ? 'سرعة الإطارات (FPS)' : 'Framerate (FPS)',
+            items: [
+              const DropdownMenuItem(value: '23.976', child: Text('23.976 fps (سينما / أنمي أصلي)')),
+              const DropdownMenuItem(value: '24', child: Text('24 fps (سينما)')),
+              const DropdownMenuItem(value: '25', child: Text('25 fps (PAL)')),
+              const DropdownMenuItem(value: '29.97', child: Text('29.97 fps (NTSC)')),
+              const DropdownMenuItem(value: '30', child: Text('30 fps (قياسي)')),
+              const DropdownMenuItem(value: '60', child: Text('60 fps (سلس)')),
+              DropdownMenuItem(value: 'custom', child: Text(ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...')),
+            ],
+            onChanged: (v) async {
+              if (v != null) {
+                setState(() { mergeFpsPreset = v; customMergeFps = v == 'custom'; if (!customMergeFps) mergeFps = v; });
+                await _prepareMergeImagesCommand();
+              }
+            },
+          ),
+          if (customMergeFps) ...[
+            const SizedBox(height: 8),
+            TextFormField(
+              initialValue: mergeFps,
+              decoration: InputDecoration(labelText: ar ? 'أدخل عدد الفريمات المخصص (مثال: 23.976 أو 15)' : 'Custom FPS (e.g. 23.976 or 15)'),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              onChanged: (v) async { mergeFps = v; await _prepareMergeImagesCommand(); },
+            ),
+          ],
+          const SizedBox(height: 12),
+          _StyledDropdown<String>(
+            value: mergeCodec,
+            labelText: ar ? 'ترميز الفيديو الناتج' : 'Output Video Codec',
+            items: [
+              if (availableVideoCodecs.contains('hevc_mediacodec')) DropdownMenuItem(value: 'hevc_mediacodec', child: Text(ar ? 'hevc_mediacodec (كرت الشاشة - سريع جداً)' : 'hevc_mediacodec (GPU Fast)')),
+              if (availableVideoCodecs.contains('h264_mediacodec')) DropdownMenuItem(value: 'h264_mediacodec', child: Text(ar ? 'h264_mediacodec (كرت الشاشة - متوافق)' : 'h264_mediacodec (GPU)')),
+              DropdownMenuItem(value: 'libx264', child: Text(ar ? 'libx264 (المعالج - سريع)' : 'libx264 (CPU Fast)')),
+            ],
+            onChanged: (v) async { if (v != null) { setState(() => mergeCodec = v); await _prepareMergeImagesCommand(); } },
+          ),
+        ],
       ],
     );
   }
 
-  Widget _buildBottomBar() {
-    return SafeArea(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.withValues(alpha: 0.25)))),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (warnings.isNotEmpty)
-              Container(
-                width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.5)),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(child: Text(warnings.join('\n'), style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
-                    IconButton(
-                      icon: const Icon(Icons.close, size: 16, color: Colors.orangeAccent),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints(),
-                      onPressed: () => setState(() => warnings = []),
-                    ),
-                  ],
-                ),
-              ),
-            Row(children: [
-              Expanded(child: TextField(controller: cmdCtrl, style: const TextStyle(fontFamily: 'monospace', fontSize: 12), decoration: InputDecoration(isDense: true, labelText: ar ? 'الأمر النهائي' : 'Final Command', border: const OutlineInputBorder()))),
-              IconButton(icon: const Icon(Icons.copy), onPressed: () => Clipboard.setData(ClipboardData(text: cmdCtrl.text))),
-            ]),
-            const SizedBox(height: 8),
-            LinearProgressIndicator(value: progress),
-            const SizedBox(height: 8),
-            Row(children: [
-              FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(onPressed: isRunning ? _stopEncoding : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Align(
-                  alignment: ar ? Alignment.centerLeft : Alignment.centerRight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Directionality(
-                      textDirection: statusText.contains('%') ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
-                      child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold)),
-                    ),
-                  ),
-                ),
-              ),
-            ]),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _KeepAliveTab extends StatefulWidget {
-  final Widget child;
-  const _KeepAliveTab({required this.child});
-  @override
-  State<_KeepAliveTab> createState() => _KeepAliveTabState();
-}
-
-class _KeepAliveTabState extends State<_KeepAliveTab> with AutomaticKeepAliveClientMixin {
-  @override
-  bool get wantKeepAlive => true;
   @override
   Widget build(BuildContext context) {
     super.build(context);
