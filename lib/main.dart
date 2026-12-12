@@ -294,13 +294,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     ];
     final bin = await _findEmbeddedFfmpegBin();
     if (bin != null) {
-      try {
-        final eRes = await Process.run(bin, ['-hide_banner', '-encoders'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
-        final eOut = '${eRes.stdout}\n${eRes.stderr}';
-        for (final vc in ['av1_vulkan', 'hevc_vulkan', 'h264_vulkan']) {
-          if (eOut.contains(vc) && !found.contains('$vc (Vulkan)')) found.insert(1, '$vc (Vulkan)');
-        }
-      } catch (_) {}
+
       try {
         final r = await Process.run(bin, ['-hide_banner', '-filters'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
         final fOut = '${r.stdout}\n${r.stderr}';
@@ -1440,20 +1434,22 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Widget _buildFiltersTab() {
+    final hasVkScale = useVulkanFilters && supportedFilters.contains('scale_vulkan');
     final hasVkDenoise = useVulkanFilters && supportedFilters.contains('nlmeans_vulkan');
     final denoiseFilter = hasVkDenoise
         ? _wrapVulkanFilter('nlmeans_vulkan=s=3.0:p=7:r=15')
         : 'hqdn3d=4.0:3.0:6.0:4.5';
-    final vkTag = useVulkanFilters ? ' (Vulkan)' : '';
+    final vkScaleTag = hasVkScale ? ' (Vulkan)' : '';
+    final vkDenoiseTag = hasVkDenoise ? ' (Vulkan)' : '';
     final presets = <String, String>{
-      if (ar) 'رفع الدقة إلى HD (720p)$vkTag': _buildScaleFilter(1280, 720)
-      else 'Upscale to HD (720p)$vkTag': _buildScaleFilter(1280, 720),
-      if (ar) 'رفع الدقة إلى FHD (1080p)$vkTag': _buildScaleFilter(1920, 1080)
-      else 'Upscale to FHD (1080p)$vkTag': _buildScaleFilter(1920, 1080),
-      if (ar) 'رفع الدقة إلى 4K (2160p)$vkTag': _buildScaleFilter(3840, 2160)
-      else 'Upscale to 4K (2160p)$vkTag': _buildScaleFilter(3840, 2160),
-      if (ar) 'إزالة التشويش الاحترافية (Denoise)$vkTag': denoiseFilter
-      else 'Pro Denoise Filter$vkTag': denoiseFilter,
+      if (ar) 'رفع الدقة إلى HD (720p)$vkScaleTag': _buildScaleFilter(1280, 720)
+      else 'Upscale to HD (720p)$vkScaleTag': _buildScaleFilter(1280, 720),
+      if (ar) 'رفع الدقة إلى FHD (1080p)$vkScaleTag': _buildScaleFilter(1920, 1080)
+      else 'Upscale to FHD (1080p)$vkScaleTag': _buildScaleFilter(1920, 1080),
+      if (ar) 'رفع الدقة إلى 4K (2160p)$vkScaleTag': _buildScaleFilter(3840, 2160)
+      else 'Upscale to 4K (2160p)$vkScaleTag': _buildScaleFilter(3840, 2160),
+      if (ar) 'إزالة التشويش الاحترافية (Denoise)$vkDenoiseTag': denoiseFilter
+      else 'Pro Denoise Filter$vkDenoiseTag': denoiseFilter,
       if (ar) 'تصفية وزيادة الحدة والتفاصيل (Sharpen)': 'cas=strength=0.45'
       else 'Sharpen & Detail Enhance (CAS)': 'cas=strength=0.45',
       if (ar) 'تحسين التباين والألوان الذكي (Enhance)': 'eq=contrast=1.06:saturation=1.08:brightness=0.01'
