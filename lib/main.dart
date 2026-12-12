@@ -503,18 +503,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     }
   }
 
-  String _extractSmartError(String fullLog) {
-    final lines = fullLog.split('\n').where((l) => l.trim().isNotEmpty).toList();
-    final errLines = lines.where((l) {
-      final low = l.toLowerCase();
-      return low.contains('error') || low.contains('invalid') || low.contains('failed') || low.contains('cannot') || low.contains('not supported') || low.contains('unknown');
-    }).toList();
-    if (errLines.isNotEmpty) {
-      return errLines.length > 10 ? errLines.sublist(errLines.length - 10).join('\n') : errLines.join('\n');
-    }
-    return lines.length > 12 ? lines.sublist(lines.length - 12).join('\n') : lines.join('\n');
-  }
-
   void _showErrorDialog(String details, {bool isFullLog = false}) {
     if (!mounted) return;
     showDialog(
@@ -552,18 +540,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         ],
       ),
     );
-  }
-
-  Future<void> _scanMediaFile(String cmdStr) async {
-    if (!Platform.isAndroid) return;
-    try {
-      final args = _splitArgs(cmdStr);
-      if (args.isNotEmpty) {
-        final outFile = args.last;
-        const ch = MethodChannel('ffmpeg_studio/native');
-        await ch.invokeMethod('scanFile', {'path': outFile});
-      }
-    } catch (_) {}
   }
 
   List<String> _splitArgs(String cmd) {
