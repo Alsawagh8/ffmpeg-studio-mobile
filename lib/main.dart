@@ -1667,7 +1667,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       ],
     );
   }
-}
 
   Widget _buildBottomBar() {
     return SafeArea(
