@@ -216,6 +216,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String extractFpsMode = 'all';
   String extractImgFmt = 'jpg';
   List<String> mergeImgPaths = [];
+  String mergeAudioPath = '';
   String mergeFpsPreset = '24';
   String mergeFps = '24';
   bool customMergeFps = false;
@@ -1487,13 +1488,16 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                   if (showSubTracksDropdown) ...[
                     const SizedBox(height: 6),
                     Container(
-                      constraints: const BoxConstraints(maxHeight: 260),
+                      constraints: const BoxConstraints(maxHeight: 242),
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF1E1E28) : Colors.white,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.grey.withValues(alpha: 0.35)),
                       ),
-                      child: ListView.builder(
+                      child: Scrollbar(
+                        thumbVisibility: true,
+                        radius: const Radius.circular(8),
+                        child: ListView.builder(
                         shrinkWrap: true,
                         itemCount: subTracks.length,
                         itemBuilder: (ctx, i) {
@@ -1521,6 +1525,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                             ),
                           );
                         },
+                      ),
                       ),
                     ),
                   ],
@@ -1657,9 +1662,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final outVid = '${baseDir.path}/merged_images_${DateTime.now().millisecondsSinceEpoch}.mp4';
     final vEnc = mergeCodec.contains('mediacodec') ? '-c:v $mergeCodec -b:v 8000k -pix_fmt nv12' : '-c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p';
     final fpsStr = mergeFps.trim().isEmpty ? '24' : mergeFps.trim();
+    final audioIn = mergeAudioPath.isNotEmpty ? ' -i "$mergeAudioPath"' : '';
+    final audioOut = mergeAudioPath.isNotEmpty ? ' -c:a aac -b:a 192k -shortest' : '';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
-      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}" -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -r $fpsStr $vEnc "$outVid"';
+      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -r $fpsStr $vEnc$audioOut "$outVid"';
       statusText = '';
     });
   }
@@ -1751,14 +1758,42 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             onChanged: (v) async { if (v != null) { setState(() => extractImgFmt = v); await _prepareExtractFramesCommand(); } },
           ),
         ] else ...[
-          FilledButton.icon(
-            onPressed: () async {
-              final res = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: true, allowCompression: false);
-              if (res != null && res.paths.whereType<String>().isNotEmpty) { setState(() => mergeImgPaths = res.paths.whereType<String>().toList()); await _prepareMergeImagesCommand(); }
-            },
-            icon: const Icon(Icons.collections),
-            label: Text(ar ? 'اختر مجموعة صور للدمج' : 'Select Images to Merge'),
-          ),
+          Row(children: [
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: () async {
+                  final dirPath = await FilePicker.platform.getDirectoryPath();
+                  if (dirPath != null) {
+                    final dir = Directory(dirPath);
+                    final imgs = dir
+                        .listSync()
+                        .whereType<File>()
+                        .map((f) => f.path)
+                        .where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)\$', caseSensitive: false).hasMatch(p))
+                        .toList()
+                      ..sort();
+                    if (imgs.isNotEmpty) {
+                      setState(() => mergeImgPaths = imgs);
+                      await _prepareMergeImagesCommand();
+                    }
+                  }
+                },
+                icon: const Icon(Icons.folder_open),
+                label: Text(ar ? 'اختر مجلد صور' : 'Select Folder', style: const TextStyle(fontSize: 12.5)),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: FilledButton.tonalIcon(
+                onPressed: () async {
+                  final res = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: true, allowCompression: false);
+                  if (res != null && res.paths.whereType<String>().isNotEmpty) { setState(() => mergeImgPaths = res.paths.whereType<String>().toList()); await _prepareMergeImagesCommand(); }
+                },
+                icon: const Icon(Icons.collections),
+                label: Text(ar ? 'صور منفردة' : 'Select Images', style: const TextStyle(fontSize: 12.5)),
+              ),
+            ),
+          ]),
           if (mergeImgPaths.isNotEmpty) ...[
             const SizedBox(height: 8),
             Center(child: Text(ar ? 'تم تحديد ${mergeImgPaths.length} صورة' : '${mergeImgPaths.length} images selected', style: const TextStyle(fontWeight: FontWeight.bold))),
@@ -1803,6 +1838,36 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             ],
             onChanged: (v) async { if (v != null) { setState(() => mergeCodec = v); await _prepareMergeImagesCommand(); } },
           ),
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () async {
+                  final res = await FilePicker.platform.pickFiles(type: FileType.audio);
+                  if (res != null && res.files.single.path != null) {
+                    setState(() => mergeAudioPath = res.files.single.path!);
+                    await _prepareMergeImagesCommand();
+                  }
+                },
+                icon: const Icon(Icons.audiotrack),
+                label: Text(
+                  mergeAudioPath.isEmpty ? (ar ? 'إضافة صوت' : 'Add Audio') : mergeAudioPath.split('/').last,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ),
+            if (mergeAudioPath.isNotEmpty) ...[
+              const SizedBox(width: 6),
+              IconButton(
+                icon: const Icon(Icons.close, size: 20),
+                onPressed: () async {
+                  setState(() => mergeAudioPath = '');
+                  await _prepareMergeImagesCommand();
+                },
+              ),
+            ],
+          ]),
         ],
       ],
     );
