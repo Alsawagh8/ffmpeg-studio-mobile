@@ -706,20 +706,23 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
         String curFps = '';
         String curSpeed = '';
-        double curRatio = 0.0;
+        double targetRatio = 0.0;
+        double displayRatio = 0.0;
+        double estSpeedRatio = 0.0;
         bool finished = false;
         bool hasRealStats = false;
+        final startMs = DateTime.now().millisecondsSinceEpoch;
         int totalInputBytes = 0;
         try { if (inputPath.isNotEmpty && await File(inputPath).exists()) totalInputBytes = await File(inputPath).length(); } catch (_) {}
         int baseReadBytes = -1;
 
         void updateUi() {
           if (finished || !mounted || myGen != _runGen || _cancelRequested) return;
-          final parts = <String>['${(curRatio * 100).toStringAsFixed(1)}%'];
+          final parts = <String>['${(displayRatio * 100).toStringAsFixed(1)}%'];
           if (curFps.isNotEmpty) parts.add(curFps);
           if (curSpeed.isNotEmpty) parts.add(curSpeed);
           setState(() {
-            progress = curRatio;
+            progress = displayRatio;
             statusText = parts.join(' • ');
           });
         }
@@ -737,25 +740,28 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             if (sVal > 0) curSpeed = '${sVal.toStringAsFixed(2)}x';
           }
 
+          double sec = 0.0;
           final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(text).toList();
-          if (usM.isNotEmpty && mediaDurationSec > 0) {
-            final sec = (int.tryParse(usM.last.group(1)!) ?? 0) / 1000000.0;
-            if (sec > 0) {
-              hasRealStats = true;
-              curRatio = (sec / mediaDurationSec).clamp(0.0, 0.999);
-            }
+          if (usM.isNotEmpty) {
+            sec = (int.tryParse(usM.last.group(1)!) ?? 0) / 1000000.0;
           } else {
             final tM = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(text).toList();
-            if (tM.isNotEmpty && mediaDurationSec > 0) {
+            if (tM.isNotEmpty) {
               final l = tM.last;
-              final sec = (int.parse(l.group(1)!) * 3600) + (int.parse(l.group(2)!) * 60) + (double.tryParse(l.group(3)!) ?? 0.0);
-              if (sec > 0) {
-                hasRealStats = true;
-                curRatio = (sec / mediaDurationSec).clamp(0.0, 0.999);
-              }
+              sec = (int.parse(l.group(1)!) * 3600) + (int.parse(l.group(2)!) * 60) + (double.tryParse(l.group(3)!) ?? 0.0);
             }
           }
-          if (curRatio > 0) updateUi();
+
+          if (sec > 0 && mediaDurationSec > 0) {
+            hasRealStats = true;
+            targetRatio = (sec / mediaDurationSec).clamp(0.0, 0.999);
+            final elapsedSec = ((DateTime.now().millisecondsSinceEpoch - startMs) / 1000.0).clamp(0.5, 999999.0);
+            final spd = sec / elapsedSec;
+            if (spd > 0) {
+              estSpeedRatio = spd / mediaDurationSec;
+              if (curSpeed.isEmpty) curSpeed = '${spd.toStringAsFixed(2)}x';
+            }
+          }
         }
 
         proc.stdout.transform(const SystemEncoding().decoder).listen((chunk) {
@@ -765,29 +771,40 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
         () async {
           while (!finished && mounted && !_cancelRequested && myGen == _runGen) {
-            await Future.delayed(const Duration(milliseconds: 350));
-            if (finished || !mounted || _cancelRequested || myGen != _runGen || hasRealStats) break;
-            try {
-              if (totalInputBytes > 0) {
-                final ioFile = File('/proc/${proc.pid}/io');
-                if (await ioFile.exists()) {
-                  final rM = RegExp(r'read_bytes:\s*(\d+)').firstMatch(await ioFile.readAsString());
-                  if (rM != null) {
-                    final rb = int.tryParse(rM.group(1)!) ?? 0;
-                    if (baseReadBytes < 0) {
-                      baseReadBytes = rb;
-                    } else if (rb > baseReadBytes && !hasRealStats) {
-                      final effTotal = (totalInputBytes - baseReadBytes).clamp(1, totalInputBytes);
-                      final r = ((rb - baseReadBytes) / effTotal).clamp(0.0, 0.98);
-                      if (r > curRatio) {
-                        curRatio = curRatio + ((r - curRatio) * 0.35);
-                        updateUi();
+            await Future.delayed(const Duration(milliseconds: 300));
+            if (finished || !mounted || _cancelRequested || myGen != _runGen) break;
+
+            if (!hasRealStats) {
+              try {
+                if (totalInputBytes > 0) {
+                  final ioFile = File('/proc/${proc.pid}/io');
+                  if (await ioFile.exists()) {
+                    final rM = RegExp(r'read_bytes:\s*(\d+)').firstMatch(await ioFile.readAsString());
+                    if (rM != null) {
+                      final rb = int.tryParse(rM.group(1)!) ?? 0;
+                      if (baseReadBytes < 0) baseReadBytes = rb;
+                      else if (rb > baseReadBytes) {
+                        final effTotal = (totalInputBytes - baseReadBytes).clamp(1, totalInputBytes);
+                        targetRatio = ((rb - baseReadBytes) / effTotal).clamp(0.0, 0.95);
                       }
                     }
                   }
                 }
+              } catch (_) {}
+              if (targetRatio > displayRatio) {
+                displayRatio += (targetRatio - displayRatio) * 0.25;
               }
-            } catch (_) {}
+            } else {
+              // تقدم ناعم متزن بسرعة المعالجة الحقيقية دون قفزات مفاجئة
+              final expectedNow = (targetRatio + estSpeedRatio * 0.3).clamp(0.0, 0.995);
+              if (displayRatio < targetRatio) {
+                displayRatio += ((targetRatio - displayRatio) * 0.22).clamp(0.0005, 0.015);
+              } else if (estSpeedRatio > 0 && displayRatio < (targetRatio + 0.06).clamp(0.0, 0.99)) {
+                displayRatio = (displayRatio + estSpeedRatio * 0.3).clamp(0.0, 0.99);
+              }
+            }
+
+            if (displayRatio > 0) updateUi();
           }
         }();
 
