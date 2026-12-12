@@ -122,8 +122,10 @@ jobs:
             $NDK/ndk-build -C "$NDK/sources/third_party/shaderc" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT="$NDK/sources/third_party/shaderc/Android.mk" APP_ABI=arm64-v8a APP_PLATFORM=android-$API APP_STL=c++_static libshaderc_combined -j$(nproc)
             mkdir -p $PREFIX/include $PREFIX/lib/pkgconfig
             cp -r "$NDK/sources/third_party/shaderc/include/"* $PREFIX/include/
-            cp -f "$NDK/sources/third_party/shaderc/libs/c++_static/arm64-v8a/libshaderc.a" $PREFIX/lib/libshaderc.a
-            printf "prefix=%s\nlibdir=\${prefix}/lib\nincludedir=\${prefix}/include\n\nName: shaderc\nDescription: Google shaderc\nVersion: 2024.1\nLibs: -L\${libdir} -lshaderc -lstdc++ -lm\nCflags: -I\${includedir}\n" "$PREFIX" > $PREFIX/lib/pkgconfig/shaderc.pc
+            cp -f "$NDK/sources/third_party/shaderc/obj/local/arm64-v8a/"*.a $PREFIX/lib/
+            mkdir -p $PREFIX/include/glslang/Include $PREFIX/include/glslang/Public
+            cp -r "$NDK/sources/third_party/shaderc/third_party/glslang/glslang/Include/"* $PREFIX/include/glslang/Include/ || true
+            cp -r "$NDK/sources/third_party/shaderc/third_party/glslang/glslang/Public/"* $PREFIX/include/glslang/Public/ || true
           fi
 
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch master
@@ -140,12 +142,12 @@ jobs:
             --pkg-config=pkg-config \
             --pkg-config-flags="--static" \
             --extra-cflags="-I$PREFIX/include -O3 -fPIE" \
-            --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lmediandk -landroid -lm -lz" \
+            --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lglslang -lHLSL -lOGLCompiler -lOSDependent -lSPIRV -lSPIRV-Tools-opt -lSPIRV-Tools -lmediandk -landroid -lm -lz" \
             --enable-gpl --enable-version3 \
             --enable-jni --enable-mediacodec \
             --enable-libx264 --enable-libx265 --enable-libsvtav1 \
             --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg \
-            --enable-vulkan --enable-libshaderc \
+            --enable-vulkan --enable-libglslang \
             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
           make -j$(nproc)
           $STRIP ffmpeg
