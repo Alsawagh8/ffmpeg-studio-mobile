@@ -1748,4 +1748,3 @@ class _KeepAliveTabState extends State<_KeepAliveTab> with AutomaticKeepAliveCli
     super.build(context);
     return widget.child;
   }
-}
