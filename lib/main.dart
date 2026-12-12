@@ -208,6 +208,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String extraVideo = '';
   String imgFormat = 'avif';
   double imgQuality = 85;
+  String decompCodec = '';
+  int extractTotalFrames = 0;
   int imgToolMode = 0;
   String extractVideoPath = '';
   String extractFpsMode = 'all';
@@ -878,15 +880,28 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       },
       onLog: (log) => logBuf.writeln(log.message),
       onStatistics: (stats) {
-        if (mediaDurationSec > 0 && mounted && !_cancelRequested && myGen == _runGen) {
-          final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 0.999);
-          final parts = <String>['${(r * 100).toStringAsFixed(1)}%'];
-          if (stats.videoFps > 0) parts.add('${stats.videoFps.toStringAsFixed(0)} fps');
-          if (stats.speed > 0) parts.add('${stats.speed.toStringAsFixed(2)}x');
-          setState(() {
-            progress = r;
-            statusText = parts.join(' • ');
-          });
+        if (mounted && !_cancelRequested && myGen == _runGen) {
+          final isExtractCmd = cmd.contains('_frames/frame_');
+          if (isExtractCmd) {
+            final curFrame = stats.videoFrameNumber;
+            final tot = extractTotalFrames;
+            final r = tot > 0 ? (curFrame / tot).clamp(0.0, 0.999) : 0.0;
+            setState(() {
+              progress = r;
+              statusText = tot > 0
+                  ? (ar ? '$curFrame / $tot فريم' : '$curFrame / $tot frames')
+                  : (ar ? '$curFrame فريم' : '$curFrame frames');
+            });
+          } else if (mediaDurationSec > 0) {
+            final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 0.999);
+            final parts = <String>['${(r * 100).toStringAsFixed(1)}%'];
+            if (stats.videoFps > 0) parts.add('${stats.videoFps.toStringAsFixed(0)} fps');
+            if (stats.speed > 0) parts.add('${stats.speed.toStringAsFixed(2)}x');
+            setState(() {
+              progress = r;
+              statusText = parts.join(' • ');
+            });
+          }
         }
       },
     );
@@ -1042,10 +1057,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   Widget _buildVideoTab() {
     final codecs = availableVideoCodecs;
-    final vcLow = videoCodec.toLowerCase();
-    final allowCrf = vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
-    final allowHighChroma = !vcLow.contains('svtav1') && !vcLow.contains('mediacodec');
-    final allow10Bit = !vcLow.contains('h264_mediacodec') && !vcLow.contains('av1_mediacodec');
+    final isDecomp = decompCodec.isNotEmpty;
+    final vcLow = (isDecomp ? decompCodec : videoCodec).toLowerCase();
+    final allowCrf = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
+    final allowBitrate = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
+    final allowHighChroma = !isDecomp && !vcLow.contains('svtav1') && !vcLow.contains('mediacodec');
+    final allow10Bit = !isDecomp && !vcLow.contains('h264_mediacodec') && !vcLow.contains('av1_mediacodec');
 
     final qItems = <MapEntry<String, String>>[
       MapEntry('', ar ? 'افتراضي (Default)' : 'Default'),
@@ -1077,11 +1094,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        _StyledDropdown<String>(
-          value: videoCodec,
-          decoration: InputDecoration(labelText: ar ? 'ترميز الفيديو (-c:v)' : 'Video Codec (-c:v)'),
-          items: codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-          onChanged: (v) {
+        Opacity(
+          opacity: isDecomp ? 0.45 : 1.0,
+          child: _StyledDropdown<String>(
+            value: videoCodec,
+            decoration: InputDecoration(labelText: ar ? 'ترميز الفيديو (-c:v)' : 'Video Codec (-c:v)'),
+            items: codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
+            onChanged: isDecomp ? null : (v) {
             if (v != null) {
               setState(() {
                 videoCodec = v;
@@ -1095,10 +1114,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               _refreshCommand();
             }
           },
+          ),
         ),
         const SizedBox(height: 12),
-        _StyledDropdown<String>(
-          value: allowCrf ? crfPreset : '',
+        Opacity(
+          opacity: allowCrf ? 1.0 : 0.45,
+          child: _StyledDropdown<String>(
+            value: allowCrf ? crfPreset : '',
           decoration: InputDecoration(
             labelText: allowCrf ? (ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor') : (ar ? 'معامل الجودة (غير متاح لهذا الترميز)' : 'Quality (N/A)'),
           ),
@@ -1109,6 +1131,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               _refreshCommand();
             }
           } : null,
+          ),
         ),
         if (allowCrf && customCrf) ...[
           const SizedBox(height: 8),
@@ -1120,16 +1143,19 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           ),
         ],
         const SizedBox(height: 12),
-        _StyledDropdown<String>(
-          value: vBitratePreset,
-          decoration: InputDecoration(labelText: ar ? 'معدل البت (-b:v — مهم لكرت الشاشة)' : 'Video Bitrate (-b:v)'),
-          items: brItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-          onChanged: (v) {
-            if (v != null) {
-              setState(() { vBitratePreset = v; customVBitrate = v == 'custom'; if (!customVBitrate) vBitrate = v; });
-              _refreshCommand();
-            }
-          },
+        Opacity(
+          opacity: allowBitrate ? 1.0 : 0.45,
+          child: _StyledDropdown<String>(
+            value: allowBitrate ? vBitratePreset : '',
+            decoration: InputDecoration(labelText: ar ? 'معدل البت (-b:v — مهم لكرت الشاشة)' : 'Video Bitrate (-b:v)'),
+            items: brItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: allowBitrate ? (v) {
+              if (v != null) {
+                setState(() { vBitratePreset = v; customVBitrate = v == 'custom'; if (!customVBitrate) vBitrate = v; });
+                _refreshCommand();
+              }
+            } : null,
+          ),
         ),
         if (customVBitrate) ...[
           const SizedBox(height: 8),
@@ -1140,17 +1166,22 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           ),
         ],
         const SizedBox(height: 12),
-        _StyledDropdown<String>(
-          value: preset,
-          decoration: InputDecoration(labelText: hasPresets ? (ar ? 'سرعة الضغط (-preset)' : 'Speed') : (ar ? 'السرعة (غير متاحة لهذا الترميز)' : 'Speed (N/A)')),
-          items: pOpts.map((p) => DropdownMenuItem(value: p, child: Text(p.isEmpty ? (ar ? 'افتراضي' : 'Default') : p))).toList(),
-          onChanged: hasPresets ? (v) { if (v != null) { setState(() => preset = v); _refreshCommand(); } } : null,
+        Opacity(
+          opacity: (hasPresets && !isDecomp) ? 1.0 : 0.45,
+          child: _StyledDropdown<String>(
+            value: preset,
+            decoration: InputDecoration(labelText: (hasPresets && !isDecomp) ? (ar ? 'سرعة الضغط (-preset)' : 'Speed') : (ar ? 'السرعة (غير متاحة)' : 'Speed (N/A)')),
+            items: pOpts.map((p) => DropdownMenuItem(value: p, child: Text(p.isEmpty ? (ar ? 'افتراضي' : 'Default') : p))).toList(),
+            onChanged: (hasPresets && !isDecomp) ? (v) { if (v != null) { setState(() => preset = v); _refreshCommand(); } } : null,
+          ),
         ),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: _StyledDropdown<String>(
-              value: bitDepth,
+        Opacity(
+          opacity: isDecomp ? 0.45 : 1.0,
+          child: Row(children: [
+            Expanded(
+              child: _StyledDropdown<String>(
+                value: bitDepth,
               labelText: ar ? 'عمق الألوان' : 'Color Depth',
               items: [
                 const DropdownMenuItem(value: '8', child: Text('\u200E8-bit')),
@@ -1181,16 +1212,38 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                   child: Text(allowHighChroma ? '4:4:4' : (ar ? '4:4:4 (غير مدعوم)' : '4:4:4 (N/A)'), style: TextStyle(color: allowHighChroma ? null : Colors.grey)),
                 ),
               ],
-              onChanged: (v) { if (v != null && (v == '420' || allowHighChroma)) { setState(() => chroma = v); _refreshCommand(); } },
+              onChanged: isDecomp ? null : (v) { if (v != null && (v == '420' || allowHighChroma)) { setState(() => chroma = v); _refreshCommand(); } },
             ),
           ),
         ]),
+        ),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'بداية القص (-ss)' : 'Trim Start', hintText: '00:00:10'), onChanged: (v) { trimStart = v; _refreshCommand(); })),
-          const SizedBox(width: 12),
-          Expanded(child: TextFormField(decoration: InputDecoration(labelText: ar ? 'نهاية القص (-to)' : 'Trim End', hintText: '00:01:00'), onChanged: (v) { trimEnd = v; _refreshCommand(); })),
-        ]),
+        _StyledDropdown<String>(
+          value: decompCodec,
+          labelText: ar ? 'فك ضغط الفيديو' : 'Video Decompression',
+          items: [
+            DropdownMenuItem(value: '', child: Text(ar ? 'بدون فك ضغط (وضع الترميز العادي)' : 'None (Normal Encoding)')),
+            DropdownMenuItem(value: 'ffv1', child: Text(ar ? 'فك الضغط مع الاحتفاظ بالجودة (FFV1)' : 'Lossless Decompression (FFV1)')),
+            DropdownMenuItem(value: 'rawvideo', child: Text(ar ? 'فك الضغط الكامل غير مضغوط (Raw Video)' : 'Full Uncompressed (Raw Video)')),
+          ],
+          onChanged: (v) {
+            if (v != null) {
+              setState(() {
+                decompCodec = v;
+                if (v.isNotEmpty) {
+                  preset = '';
+                  crf = '';
+                  crfPreset = '';
+                  customCrf = false;
+                  vBitrate = '';
+                  vBitratePreset = '';
+                  customVBitrate = false;
+                }
+              });
+              _refreshCommand();
+            }
+          },
+        ),
       ],
     );
   }
@@ -1487,8 +1540,39 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     });
   }
 
+  Future<void> _probeExtractVideoFrames(String vp) async {
+    String pOut = '';
+    final binPath = await _findEmbeddedFfmpegBin();
+    if (binPath != null) {
+      try {
+        final r = await Process.run(binPath, ['-hide_banner', '-i', vp], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+        pOut = '${r.stdout}\n${r.stderr}';
+      } catch (_) {}
+    }
+    if (pOut.isEmpty) {
+      final sess = await FFmpegKit.execute('-hide_banner -i "$vp"');
+      pOut = await sess.getOutput() ?? '';
+    }
+    double dur = 0.0;
+    final dm = RegExp(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)').firstMatch(pOut);
+    if (dm != null) {
+      dur = (int.parse(dm.group(1)!) * 3600) + (int.parse(dm.group(2)!) * 60) + (double.tryParse(dm.group(3)!) ?? 0.0);
+    }
+    double vidFps = 23.976;
+    final fm = RegExp(r'([\d.]+)\s*fps').firstMatch(pOut);
+    if (fm != null) vidFps = double.tryParse(fm.group(1)!) ?? 23.976;
+    final targetFps = extractFpsMode == 'all' ? vidFps : (double.tryParse(extractFpsMode) ?? 1.0);
+    if (mounted) {
+      setState(() {
+        mediaDurationSec = dur;
+        extractTotalFrames = dur > 0 ? (dur * targetFps).round() : 0;
+      });
+    }
+  }
+
   Future<void> _prepareExtractFramesCommand() async {
     if (extractVideoPath.isEmpty) return;
+    await _probeExtractVideoFrames(extractVideoPath);
     Directory baseDir = Platform.isAndroid ? Directory('/storage/emulated/0/Download/FFmpegStudio') : await getApplicationDocumentsDirectory();
     final vidName = extractVideoPath.split('/').last.replaceAll(RegExp(r'\.[^.]+\$'), '');
     final framesDir = Directory('${baseDir.path}/${vidName}_frames');
@@ -1586,6 +1670,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           if (cleanVidName.isNotEmpty) ...[
             const SizedBox(height: 8),
             Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(cleanVidName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
+            if (extractTotalFrames > 0) ...[
+              const SizedBox(height: 4),
+              Center(child: Text(ar ? 'إجمالي الفريمات: $extractTotalFrames فريم' : 'Total Frames: $extractTotalFrames frames', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.tealAccent))),
+            ],
           ],
           const SizedBox(height: 14),
           _StyledDropdown<String>(
@@ -1716,7 +1804,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
                     child: Directionality(
-                      textDirection: statusText.contains('%') ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
+                      textDirection: (statusText.contains('%') || statusText.contains('/')) ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
                       child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
