@@ -229,14 +229,18 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
                     args.extend(["-profile:v".into(), "main".into()]);
                 }
             }
-            let pf = if is_hw {
-                if is_10 && !vc_low.contains("264") { "p010le".to_string() } else { "nv12".to_string() }
-            } else if is_10 {
-                format!("yuv{}p10le", sub)
+            if vc_low.contains("_vulkan") {
+                args.extend(["-pix_fmt".into(), "vulkan".into()]);
             } else {
-                format!("yuv{}p", sub)
-            };
-            args.extend(["-pix_fmt".into(), pf]);
+                let pf = if is_hw {
+                    if is_10 && !vc_low.contains("264") { "p010le".to_string() } else { "nv12".to_string() }
+                } else if is_10 {
+                    format!("yuv{}p10le", sub)
+                } else {
+                    format!("yuv{}p", sub)
+                };
+                args.extend(["-pix_fmt".into(), pf]);
+            }
         }
 
         let vf_text = req.vf_chain.trim();

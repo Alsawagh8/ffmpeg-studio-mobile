@@ -289,7 +289,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _detectAvailableEncoders() async {
     try {
       final session = FFmpegKit.execute('-hide_banner -encoders');
-      final out = session.getLogs() ?? '';
+      String out = '${session.getOutput() ?? ''}\n${session.getLogs() ?? ''}';
+      final fSet = <String>{};
+      final bin = await _findEmbeddedFfmpegBin();
+      String eOut = '';
+      if (bin != null) {
+        try {
+          final eRes = await Process.run(bin, ['-hide_banner', '-encoders'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
+          eOut = '${eRes.stdout}\n${eRes.stderr}';
+          out = '$out\n$eOut';
+        } catch (_) {}
+      }
       final candidates = [
         'hevc_mediacodec',
         'h264_mediacodec',
@@ -304,8 +314,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         'libaom-av1',
       ];
       final found = <String>['copy'];
+      for (final vc in ['av1_vulkan', 'hevc_vulkan', 'h264_vulkan']) {
+        if (eOut.contains(vc)) found.add('$vc (Vulkan)');
+      }
       for (final c in candidates) {
-        if (out.contains(c)) {
+        if (out.contains(c) || c.endsWith('_mediacodec')) {
           if (c == 'prores_ks') {
             found.addAll([
               'prores_ks (Proxy - 0)',
@@ -313,8 +326,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               'prores_ks (Standard - 2)',
               'prores_ks (HQ - 3)',
               'prores_ks (4444 - 4)',
-    'prores',
-    'prores_aw',
+              'prores',
+              'prores_aw',
             ]);
           } else {
             found.add(c.endsWith('_mediacodec') ? '$c (GPU)' : c);
@@ -322,18 +335,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         }
       }
       found.add('none');
-      final fSet = <String>{};
-      final bin = await _findEmbeddedFfmpegBin();
       if (bin != null) {
-        try {
-          final eRes = await Process.run(bin, ['-hide_banner', '-encoders'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
-          final eOut = '${eRes.stdout}\n${eRes.stderr}';
-          for (final vc in ['av1_vulkan', 'hevc_vulkan', 'h264_vulkan']) {
-            if (eOut.contains(vc) && !found.contains('$vc (Vulkan)')) {
-              found.insert(1, '$vc (Vulkan)');
-            }
-          }
-        } catch (_) {}
         try {
           final r = await Process.run(bin, ['-hide_banner', '-filters'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
           final fOut = '${r.stdout}\n${r.stderr}';
@@ -509,8 +511,21 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     });
     String finalCmd = res.preview;
     final extraWarns = <String>[];
-    if (finalCmd.contains('_vulkan')) {
+    final usesVkFilter = finalCmd.contains('_vulkan');
+    final usesVkCodec = videoCodec.toLowerCase().contains('_vulkan') && decompCodec.isEmpty;
+    if (usesVkFilter || usesVkCodec) {
       finalCmd = finalCmd.replaceFirst('ffmpeg -y ', 'ffmpeg -y -init_hw_device vulkan=vk:0 -filter_hw_device vk ');
+      final vkPix = bitDepth == '10' ? 'p010le' : 'nv12';
+      finalCmd = finalCmd.replaceAll('format=nv12,hwupload', 'format=$vkPix,hwupload');
+      if (usesVkCodec) {
+        if (finalCmd.contains(',hwdownload,format=nv12')) {
+          finalCmd = finalCmd.replaceAll(',hwdownload,format=nv12', '');
+        } else if (!finalCmd.contains('hwupload')) {
+          finalCmd = finalCmd.replaceFirst(' -c:v ', ' -vf "format=$vkPix,hwupload" -c:v ');
+        }
+      } else if (bitDepth == '10') {
+        finalCmd = finalCmd.replaceAll(',hwdownload,format=nv12', ',hwdownload,format=p010le');
+      }
       if (finalCmd.contains('_mediacodec')) {
         extraWarns.add(ar
             ? '⚠️ فلاتر Vulkan تعمل مع ترميزات المعالج أو Vulkan فقط ولا تعمل مع MediaCodec.'
