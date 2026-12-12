@@ -203,6 +203,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String subDelay = '';
   String subLang = 'ara';
   String vfChain = '';
+  bool useVulkanFilters = true;
+  bool autoAspectScale = true;
   String afChain = '';
   String extraGlobal = '';
   String extraVideo = '';
@@ -1552,29 +1554,83 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
+  String _buildScaleFilter(int longEdge, int shortEdge) {
+    if (useVulkanFilters) {
+      if (autoAspectScale) {
+        return "format=nv12,hwupload,scale_vulkan=w='if(gte(iw,ih),$longEdge,-2)':h='if(gte(iw,ih),-2,$longEdge)':scaler=lanczos,hwdownload,format=nv12";
+      }
+      return "format=nv12,hwupload,scale_vulkan=w=$longEdge:h=$shortEdge:scaler=lanczos,hwdownload,format=nv12";
+    }
+    if (autoAspectScale) {
+      return "scale='if(gte(iw,ih),$longEdge,-2)':'if(gte(iw,ih),-2,$longEdge)':flags=lanczos";
+    }
+    return "scale=$longEdge:$shortEdge:flags=lanczos";
+  }
+
   Widget _buildFiltersTab() {
+    final denoiseFilter = useVulkanFilters
+        ? 'format=nv12,hwupload,nlmeans_vulkan=s=3.0:p=7:r=15,hwdownload,format=nv12'
+        : 'hqdn3d=4.0:3.0:6.0:4.5';
     final presets = <String, String>{
+      if (ar) 'رفع الدقة إلى HD (720p)': _buildScaleFilter(1280, 720)
+      else 'Upscale to HD (720p)': _buildScaleFilter(1280, 720),
+      if (ar) 'رفع الدقة إلى FHD (1080p)': _buildScaleFilter(1920, 1080)
+      else 'Upscale to FHD (1080p)': _buildScaleFilter(1920, 1080),
+      if (ar) 'رفع الدقة إلى 4K (2160p)': _buildScaleFilter(3840, 2160)
+      else 'Upscale to 4K (2160p)': _buildScaleFilter(3840, 2160),
+      if (ar) 'إزالة التشويش الاحترافية (Denoise)': denoiseFilter
+      else 'Pro Denoise Filter': denoiseFilter,
+      if (ar) 'تصفية وزيادة الحدة والتفاصيل (Sharpen)': 'cas=strength=0.45'
+      else 'Sharpen & Detail Enhance (CAS)': 'cas=strength=0.45',
+      if (ar) 'تحسين التباين والألوان الذكي (Enhance)': 'eq=contrast=1.06:saturation=1.08:brightness=0.01'
+      else 'Smart Contrast & Color Enhance': 'eq=contrast=1.06:saturation=1.08:brightness=0.01',
+      if (ar) 'إزالة التشابك وتنعيم الحركة (BWDIF)': 'bwdif=mode=1:parity=-1:deint=0'
+      else 'Deinterlace & Smooth Motion (BWDIF)': 'bwdif=mode=1:parity=-1:deint=0',
       if (ar) 'تحويل إلى HDR10 القياسي (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100'
       else 'Convert to HDR10 (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100',
       if (ar) 'تحويل HDR إلى SDR طبيعي': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv'
       else 'HDR to Natural SDR': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv',
-      '1080p Full HD (Lanczos)': 'scale=1920:-2:flags=lanczos',
-      '720p HD (Lanczos)': 'scale=1280:-2:flags=lanczos',
     };
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(ar ? 'تسريع كرت الشاشة (Vulkan GPU)' : 'Vulkan GPU Filter Acceleration', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          subtitle: Text(ar ? 'لتسريع رفع الدقة وإزالة التشويش ودمج الصور' : 'Accelerate upscaling, denoising & image merge', style: const TextStyle(fontSize: 12)),
+          value: useVulkanFilters,
+          onChanged: (v) async {
+            setState(() => useVulkanFilters = v);
+            await _prepareMergeImagesCommand();
+          },
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(ar ? 'ضبط الأبعاد تلقائياً عند رفع الدقة' : 'Auto Aspect Ratio on Upscale', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+          subtitle: Text(ar ? 'يحافظ على أبعاد الفيديو الأصلية أياً كانت بدون مطّ' : 'Preserves exact original aspect ratio without stretching', style: const TextStyle(fontSize: 12)),
+          value: autoAspectScale,
+          onChanged: (v) => setState(() => autoAspectScale = v),
+        ),
+        const SizedBox(height: 8),
         _StyledDropdown<String>(
           value: '',
           labelText: ar ? 'قوالب الفلاتر السريعة' : 'Quick Filter Presets',
           items: [DropdownMenuItem(value: '', child: Text(ar ? 'اختر قالباً لإضافته...' : 'Choose preset...')), ...presets.entries.map((e) => DropdownMenuItem(value: e.value, child: Text(e.key, overflow: TextOverflow.ellipsis)))],
-          onChanged: (v) { if (v != null) { setState(() => vfChain = vfChain.isEmpty ? v : '$vfChain,$v'); _refreshCommand(); } },
+          onChanged: (v) { if (v != null && v.isNotEmpty) { setState(() => vfChain = vfChain.isEmpty ? v : '$vfChain,$v'); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
         TextFormField(
           key: ValueKey(vfChain),
           initialValue: vfChain,
-          decoration: InputDecoration(labelText: ar ? 'سلسلة فلاتر الفيديو (-vf)' : 'Video Filter Chain (-vf)'),
+          decoration: InputDecoration(
+            labelText: ar ? 'سلسلة فلاتر الفيديو (-vf)' : 'Video Filter Chain (-vf)',
+            suffixIcon: vfChain.isNotEmpty
+                ? IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () { setState(() => vfChain = ''); _refreshCommand(); },
+                  )
+                : null,
+          ),
           onChanged: (v) { vfChain = v; _refreshCommand(); },
         ),
       ],
@@ -1680,7 +1736,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final audioOut = mergeAudioPath.isNotEmpty ? ' -c:a aac -b:a 192k -shortest' : '';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
-      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "scale=trunc(iw/2)*2:trunc(ih/2)*2" -r $fpsStr $vEnc$audioOut "$outVid"';
+      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "${useVulkanFilters ? "format=nv12,hwupload,scale_vulkan=trunc(iw/2)*2:trunc(ih/2)*2,hwdownload,format=nv12" : "scale=trunc(iw/2)*2:trunc(ih/2)*2"}" -r $fpsStr $vEnc$audioOut "$outVid"';
       statusText = '';
     });
   }
