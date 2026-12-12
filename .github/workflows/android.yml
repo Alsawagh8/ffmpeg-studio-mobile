@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/src/main/jniLibs/arm64-v8a
-          key: ffmpeg-svtav1-x265-x264-vpx-opus-webp-zimg-vulkan-arm64-v8
+          key: ffmpeg-svtav1-x265-x264-vpx-opus-webp-zimg-vulkan-arm64-v9
 
       - name: Build FFmpeg + libsvtav1 + libwebp for Android ARM64
         if: steps.cache-ffmpeg-svt.outputs.cache-hit != 'true'
@@ -110,6 +110,7 @@ jobs:
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
 
           cd ffmpeg
+          sed -i 's/_Bool/bool/g' libavfilter/vf_nlmeans_vulkan.c || true
           PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" ./configure             --prefix=$PREFIX             --target-os=android             --arch=aarch64             --cpu=armv8-a             --enable-cross-compile             --cc=$CC --cxx=$CXX --ld=$CXX --ar=$AR --ranlib=$RANLIB --strip=$STRIP             --sysroot=$SYSROOT             --pkg-config=pkg-config             --pkg-config-flags="--static"             --extra-cflags="-I$PREFIX/include -O3 -fPIE"             --extra-ldflags="-L$PREFIX/lib -pie -static-libstdc++ -lm -lz"             --disable-shared --enable-static             --disable-doc --disable-ffplay --disable-ffprobe             --enable-ffmpeg             --enable-gpl --enable-libx264 --enable-libx265 --enable-libsvtav1             --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg --enable-vulkan --enable-libshaderc             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
           make -j$(nproc)
           $STRIP ffmpeg

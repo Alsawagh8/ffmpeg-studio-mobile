@@ -203,6 +203,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String subDelay = '';
   String subLang = 'ara';
   String vfChain = '';
+  final TextEditingController vfCtrl = TextEditingController();
   bool useVulkanFilters = true;
   Set<String> supportedFilters = {};
   bool autoAspectScale = true;
@@ -406,6 +407,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       subDelay = '';
       subLang = 'ara';
       vfChain = '';
+      vfCtrl.clear();
       decompCodec = '';
       showDecompPanel = false;
       afChain = '';
@@ -515,16 +517,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final usesVkCodec = videoCodec.toLowerCase().contains('_vulkan') && decompCodec.isEmpty;
     if (usesVkFilter || usesVkCodec) {
       finalCmd = finalCmd.replaceFirst('ffmpeg -y ', 'ffmpeg -y -init_hw_device vulkan=vk:0 -filter_hw_device vk ');
-      final vkPix = bitDepth == '10' ? 'p010le' : 'nv12';
-      finalCmd = finalCmd.replaceAll('format=nv12,hwupload', 'format=$vkPix,hwupload');
       if (usesVkCodec) {
-        if (finalCmd.contains(',hwdownload,format=nv12')) {
-          finalCmd = finalCmd.replaceAll(',hwdownload,format=nv12', '');
-        } else if (!finalCmd.contains('hwupload')) {
-          finalCmd = finalCmd.replaceFirst(' -c:v ', ' -vf "format=$vkPix,hwupload" -c:v ');
-        }
-      } else if (bitDepth == '10') {
-        finalCmd = finalCmd.replaceAll(',hwdownload,format=nv12', ',hwdownload,format=p010le');
+        extraWarns.add(ar
+            ? '⚠️ ترميز الفيديو عبر Vulkan قد لا يكون مدعوماً في تعريف هاتفك؛ إذا فشل اختر MediaCodec (GPU) أو ترميز المعالج.'
+            : '⚠️ Vulkan video encoding may not be supported by your phone GPU driver; use MediaCodec (GPU) or CPU if it fails.');
       }
       if (finalCmd.contains('_mediacodec')) {
         extraWarns.add(ar
@@ -1603,12 +1599,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
+  String _wrapVulkanFilter(String coreFilter) {
+    final upFmt = bitDepth == '10' ? 'p010le' : 'nv12';
+    final isVkEnc = videoCodec.toLowerCase().contains('_vulkan') && decompCodec.isEmpty;
+    return isVkEnc ? 'format=$upFmt,hwupload,$coreFilter' : 'format=$upFmt,hwupload,$coreFilter,hwdownload';
+  }
+
   String _buildScaleFilter(int longEdge, int shortEdge) {
     if (useVulkanFilters && supportedFilters.contains('scale_vulkan')) {
-      if (autoAspectScale) {
-        return "format=nv12,hwupload,scale_vulkan=w='if(gte(iw,ih),$longEdge,-2)':h='if(gte(iw,ih),-2,$longEdge)':scaler=lanczos,hwdownload,format=nv12";
-      }
-      return "format=nv12,hwupload,scale_vulkan=w=$longEdge:h=$shortEdge:scaler=lanczos,hwdownload,format=nv12";
+      final core = autoAspectScale
+          ? "scale_vulkan=w='if(gte(iw,ih),$longEdge,-2)':h='if(gte(iw,ih),-2,$longEdge)':scaler=lanczos"
+          : "scale_vulkan=w=$longEdge:h=$shortEdge:scaler=lanczos";
+      return _wrapVulkanFilter(core);
     }
     if (autoAspectScale) {
       return "scale='if(gte(iw,ih),$longEdge,-2)':'if(gte(iw,ih),-2,$longEdge)':flags=lanczos";
@@ -1619,7 +1621,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Widget _buildFiltersTab() {
     final hasVkDenoise = useVulkanFilters && supportedFilters.contains('nlmeans_vulkan');
     final denoiseFilter = hasVkDenoise
-        ? 'format=nv12,hwupload,nlmeans_vulkan=s=3.0:p=7:r=15,hwdownload,format=nv12'
+        ? _wrapVulkanFilter('nlmeans_vulkan=s=3.0:p=7:r=15')
         : 'hqdn3d=4.0:3.0:6.0:4.5';
     final vkTag = useVulkanFilters ? ' (Vulkan)' : '';
     final presets = <String, String>{
@@ -1667,22 +1669,40 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           value: '',
           labelText: ar ? 'قوالب الفلاتر السريعة' : 'Quick Filter Presets',
           items: [DropdownMenuItem(value: '', child: Text(ar ? 'اختر قالباً لإضافته...' : 'Choose preset...')), ...presets.entries.map((e) => DropdownMenuItem(value: e.value, child: Text(e.key, overflow: TextOverflow.ellipsis)))],
-          onChanged: (v) { if (v != null && v.isNotEmpty) { setState(() => vfChain = vfChain.isEmpty ? v : '$vfChain,$v'); _refreshCommand(); } },
+          onChanged: (v) {
+            if (v != null && v.isNotEmpty) {
+              setState(() {
+                vfChain = vfChain.isEmpty ? v : '$vfChain,$v';
+                vfCtrl.text = vfChain;
+              });
+              _refreshCommand();
+            }
+          },
         ),
         const SizedBox(height: 12),
-        TextFormField(
-          key: ValueKey(vfChain),
-          initialValue: vfChain,
+        TextField(
+          controller: vfCtrl,
+          maxLines: 2,
+          minLines: 1,
           decoration: InputDecoration(
             labelText: ar ? 'سلسلة فلاتر الفيديو (-vf)' : 'Video Filter Chain (-vf)',
             suffixIcon: vfChain.isNotEmpty
                 ? IconButton(
                     icon: const Icon(Icons.clear),
-                    onPressed: () { setState(() => vfChain = ''); _refreshCommand(); },
+                    onPressed: () {
+                      setState(() {
+                        vfChain = '';
+                        vfCtrl.clear();
+                      });
+                      _refreshCommand();
+                    },
                   )
                 : null,
           ),
-          onChanged: (v) { vfChain = v; _refreshCommand(); },
+          onChanged: (v) {
+            vfChain = v;
+            _refreshCommand();
+          },
         ),
       ],
     );
