@@ -218,6 +218,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   double mediaDurationSec = 0.0;
   String statusText = '';
   int _resetKey = 0;
+  int _runGen = 0;
   String _lastFullLog = '';
 
   bool get ar => widget.isArabic;
@@ -359,6 +360,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       showSubTracksDropdown = false;
       embeddedSubMode = 'default';
       embeddedSubIndex = 0;
+      _runGen++;
       _cancelRequested = false;
       isRunning = false;
       subSize = '';
@@ -681,6 +683,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       return;
     }
     final cmd = raw.startsWith('ffmpeg ') ? raw.substring(7) : raw;
+    final int myGen = ++_runGen;
     setState(() {
       isRunning = true;
       _cancelRequested = false;
@@ -696,12 +699,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         final logBuf = StringBuffer();
         final tmpDir = await getTemporaryDirectory();
         final progFile = File('${tmpDir.path}/ffprog_${DateTime.now().millisecondsSinceEpoch}.txt');
-        final runArgs = ['-progress', progFile.path, ..._splitArgs(cmd)];
+        final baseArgs = _splitArgs(cmd);
+        final runArgs = baseArgs.isNotEmpty && baseArgs.first == '-y' ? ['-y', '-progress', progFile.path, ...baseArgs.sublist(1)] : ['-progress', progFile.path, ...baseArgs];
         final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
         bool polling = true;
         () async {
-          while (polling && mounted && !_cancelRequested) {
+          while (polling && mounted && !_cancelRequested && myGen == _runGen) {
             await Future.delayed(const Duration(milliseconds: 400));
             if (!polling || !mounted || _cancelRequested) break;
             try {
@@ -732,7 +736,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         polling = false;
         _activeProcess = null;
         try { if (await progFile.exists()) await progFile.delete(); } catch (_) {}
-        if (!mounted) return;
+        if (!mounted || myGen != _runGen) return;
         setState(() {
           isRunning = false;
           if (_cancelRequested) {
