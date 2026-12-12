@@ -261,10 +261,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _requestStoragePermissions() async {
     if (!Platform.isAndroid) return;
     try {
-      if (!await Permission.manageExternalStorage.isGranted) {
-        await Permission.manageExternalStorage.request();
-      }
-      await [Permission.storage, Permission.videos, Permission.audio, Permission.photos].request();
+      await [Permission.videos, Permission.photos, Permission.audio, Permission.storage].request();
     } catch (_) {}
   }
 
@@ -1672,7 +1669,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(cleanVidName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
             if (extractTotalFrames > 0) ...[
               const SizedBox(height: 4),
-              Center(child: Text(ar ? 'إجمالي الفريمات: $extractTotalFrames فريم' : 'Total Frames: $extractTotalFrames frames', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: Colors.tealAccent))),
+              Center(child: Text(ar ? 'إجمالي الفريمات: $extractTotalFrames فريم' : 'Total Frames: $extractTotalFrames frames', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
             ],
           ],
           const SizedBox(height: 14),
