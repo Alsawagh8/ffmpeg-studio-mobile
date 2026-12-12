@@ -704,10 +704,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
         bool polling = true;
+        final startMs = DateTime.now().millisecondsSinceEpoch;
+        double currentRatio = 0.0;
+        String outFilePath = '';
+        if (baseArgs.isNotEmpty) outFilePath = baseArgs.last;
+        int inputBytes = 0;
+        try { if (inputPath.isNotEmpty && await File(inputPath).exists()) inputBytes = await File(inputPath).length(); } catch (_) {}
+
         () async {
           while (polling && mounted && !_cancelRequested && myGen == _runGen) {
             await Future.delayed(const Duration(milliseconds: 400));
-            if (!polling || !mounted || _cancelRequested) break;
+            if (!polling || !mounted || _cancelRequested || myGen != _runGen) break;
+            double? realRatio;
             try {
               if (await progFile.exists()) {
                 final txt = await progFile.readAsString();
@@ -715,13 +723,36 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                 if (usM.isNotEmpty && mediaDurationSec > 0) {
                   final val = int.tryParse(usM.last.group(1)!) ?? 0;
                   final sec = val / 1000000.0;
-                  if (sec > 0) {
-                    final r = (sec / mediaDurationSec).clamp(0.0, 1.0);
-                    setState(() { progress = r; statusText = '${(r * 100).toStringAsFixed(1)}%'; });
-                  }
+                  if (sec > 0) realRatio = (sec / mediaDurationSec).clamp(0.0, 0.995);
                 }
               }
             } catch (_) {}
+
+            if (realRatio != null && realRatio > currentRatio) {
+              currentRatio = realRatio;
+            } else {
+              double outEst = 0.0;
+              try {
+                if (outFilePath.isNotEmpty && inputBytes > 0 && await File(outFilePath).exists()) {
+                  final outSz = await File(outFilePath).length();
+                  if (outSz > 0) outEst = (outSz / (inputBytes * 0.45)).clamp(0.0, 0.95);
+                }
+              } catch (_) {}
+              final elapsedSec = (DateTime.now().millisecondsSinceEpoch - startMs) / 1000.0;
+              final estTotalSec = (mediaDurationSec > 0 ? mediaDurationSec * 1.5 : 120.0);
+              final timeEst = (elapsedSec / estTotalSec).clamp(0.0, 0.92);
+              final candidate = outEst > timeEst ? outEst : timeEst;
+              if (candidate > currentRatio && currentRatio < 0.96) {
+                currentRatio = (currentRatio + ((candidate - currentRatio) * 0.25)).clamp(0.005, 0.96);
+              }
+            }
+
+            if (currentRatio > 0 && mounted && myGen == _runGen && !_cancelRequested) {
+              setState(() {
+                progress = currentRatio;
+                statusText = '${(currentRatio * 100).toStringAsFixed(1)}%';
+              });
+            }
           }
         }();
         proc.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
