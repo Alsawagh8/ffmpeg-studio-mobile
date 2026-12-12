@@ -1669,6 +1669,69 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 }
 
+  Widget _buildBottomBar() {
+    return SafeArea(
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.withValues(alpha: 0.25)))),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (warnings.isNotEmpty)
+              Container(
+                width: double.infinity,
+                margin: const EdgeInsets.only(bottom: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.orange.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.5)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(child: Text(warnings.join('\n'), style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+                    IconButton(
+                      icon: const Icon(Icons.close, size: 16, color: Colors.orangeAccent),
+                      padding: EdgeInsets.zero,
+                      constraints: const BoxConstraints(),
+                      onPressed: () => setState(() => warnings = []),
+                    ),
+                  ],
+                ),
+              ),
+            Row(children: [
+              Expanded(child: TextField(controller: cmdCtrl, style: const TextStyle(fontFamily: 'monospace', fontSize: 12), decoration: InputDecoration(isDense: true, labelText: ar ? 'الأمر النهائي' : 'Final Command', border: const OutlineInputBorder()))),
+              IconButton(icon: const Icon(Icons.copy), onPressed: () => Clipboard.setData(ClipboardData(text: cmdCtrl.text))),
+            ]),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: progress),
+            const SizedBox(height: 8),
+            Row(children: [
+              FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
+              const SizedBox(width: 8),
+              OutlinedButton.icon(onPressed: isRunning ? _stopEncoding : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Align(
+                  alignment: ar ? Alignment.centerLeft : Alignment.centerRight,
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Directionality(
+                      textDirection: statusText.contains('%') ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
+                      child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+
 class _KeepAliveTab extends StatefulWidget {
   final Widget child;
   const _KeepAliveTab({required this.child});
