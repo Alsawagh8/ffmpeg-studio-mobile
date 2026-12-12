@@ -326,6 +326,15 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final bin = await _findEmbeddedFfmpegBin();
       if (bin != null) {
         try {
+          final eRes = await Process.run(bin, ['-hide_banner', '-encoders'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
+          final eOut = '${eRes.stdout}\n${eRes.stderr}';
+          for (final vc in ['hevc_vulkan', 'h264_vulkan']) {
+            if (eOut.contains(vc) && !found.contains('$vc (Vulkan)')) {
+              found.insert(1, '$vc (Vulkan)');
+            }
+          }
+        } catch (_) {}
+        try {
           final r = await Process.run(bin, ['-hide_banner', '-filters'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
           final fOut = '${r.stdout}\n${r.stderr}';
           for (final fname in ['scale_vulkan', 'nlmeans_vulkan', 'gblur_vulkan', 'cas', 'zscale', 'hqdn3d', 'bwdif']) {
@@ -498,9 +507,19 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       'extra_global_args': extraGlobal,
       'is_arabic': ar,
     });
+    String finalCmd = res.preview;
+    final extraWarns = <String>[];
+    if (finalCmd.contains('_vulkan')) {
+      finalCmd = finalCmd.replaceFirst('ffmpeg -y ', 'ffmpeg -y -init_hw_device vulkan=vk:0 -filter_hw_device vk ');
+      if (finalCmd.contains('_mediacodec')) {
+        extraWarns.add(ar
+            ? '⚠️ فلاتر Vulkan تعمل مع ترميزات المعالج أو Vulkan فقط ولا تعمل مع MediaCodec.'
+            : '⚠️ Vulkan filters require CPU or Vulkan encoders, not MediaCodec.');
+      }
+    }
     setState(() {
-      cmdCtrl.text = res.preview;
-      warnings = [...hwWarns, ...res.warnings];
+      cmdCtrl.text = finalCmd;
+      warnings = [...hwWarns, ...res.warnings, ...extraWarns];
     });
   }
 
@@ -1753,7 +1772,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final audioOut = mergeAudioPath.isNotEmpty ? ' -c:a aac -b:a 192k -shortest' : '';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
-      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "${(useVulkanFilters && supportedFilters.contains('scale_vulkan')) ? "format=nv12,hwupload,scale_vulkan=trunc(iw/2)*2:trunc(ih/2)*2,hwdownload,format=nv12" : "scale=trunc(iw/2)*2:trunc(ih/2)*2"}" -r $fpsStr $vEnc$audioOut "$outVid"';
+      final vkInit = (useVulkanFilters && supportedFilters.contains('scale_vulkan')) ? '-init_hw_device vulkan=vk:0 -filter_hw_device vk ' : '';
+      cmdCtrl.text = 'ffmpeg -y $vkInit-f concat -safe 0 -i "${listFile.path}"$audioIn -vf "${(useVulkanFilters && supportedFilters.contains('scale_vulkan')) ? "format=nv12,hwupload,scale_vulkan=trunc(iw/2)*2:trunc(ih/2)*2,hwdownload,format=nv12" : "scale=trunc(iw/2)*2:trunc(ih/2)*2"}" -r $fpsStr $vEnc$audioOut "$outVid"';
       statusText = '';
     });
   }
