@@ -1731,7 +1731,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 }
 
 
-}
 
 class _KeepAliveTab extends StatefulWidget {
   final Widget child;
@@ -1748,3 +1747,4 @@ class _KeepAliveTabState extends State<_KeepAliveTab> with AutomaticKeepAliveCli
     super.build(context);
     return widget.child;
   }
+}
