@@ -147,7 +147,7 @@ jobs:
             --enable-jni --enable-mediacodec \
             --enable-libx264 --enable-libx265 --enable-libsvtav1 \
             --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg \
-            --enable-vulkan --enable-libglslang \
+            --enable-vulkan \
             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
           make -j$(nproc)
           $STRIP ffmpeg
