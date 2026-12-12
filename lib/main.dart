@@ -699,8 +699,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         final logBuf = StringBuffer();
         final baseArgs = _splitArgs(cmd);
         final runArgs = baseArgs.isNotEmpty && baseArgs.first == '-y'
-            ? ['-y', '-progress', 'pipe:1', ...baseArgs.sublist(1)]
-            : ['-progress', 'pipe:1', ...baseArgs];
+            ? ['-y', '-stats_period', '0.5', '-progress', 'pipe:1', ...baseArgs.sublist(1)]
+            : ['-stats_period', '0.5', '-progress', 'pipe:1', ...baseArgs];
         final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
         _activeProcess = proc;
 
@@ -708,6 +708,21 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         String curSpeed = '';
         double curRatio = 0.0;
         bool finished = false;
+        bool hasRealStats = false;
+        int totalInputBytes = 0;
+        try { if (inputPath.isNotEmpty && await File(inputPath).exists()) totalInputBytes = await File(inputPath).length(); } catch (_) {}
+        int baseReadBytes = -1;
+
+        void updateUi() {
+          if (finished || !mounted || myGen != _runGen || _cancelRequested) return;
+          final parts = <String>['${(curRatio * 100).toStringAsFixed(1)}%'];
+          if (curFps.isNotEmpty) parts.add(curFps);
+          if (curSpeed.isNotEmpty) parts.add(curSpeed);
+          setState(() {
+            progress = curRatio;
+            statusText = parts.join(' • ');
+          });
+        }
 
         void parseStats(String text) {
           if (finished) return;
@@ -722,31 +737,56 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(text).toList();
           if (usM.isNotEmpty && mediaDurationSec > 0) {
             final sec = (int.tryParse(usM.last.group(1)!) ?? 0) / 1000000.0;
-            if (sec > 0) curRatio = (sec / mediaDurationSec).clamp(0.0, 0.999);
+            if (sec > 0) {
+              hasRealStats = true;
+              curRatio = (sec / mediaDurationSec).clamp(0.0, 0.999);
+            }
           } else {
             final tM = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(text).toList();
             if (tM.isNotEmpty && mediaDurationSec > 0) {
               final l = tM.last;
               final sec = (int.parse(l.group(1)!) * 3600) + (int.parse(l.group(2)!) * 60) + (double.tryParse(l.group(3)!) ?? 0.0);
-              if (sec > 0) curRatio = (sec / mediaDurationSec).clamp(0.0, 0.999);
+              if (sec > 0) {
+                hasRealStats = true;
+                curRatio = (sec / mediaDurationSec).clamp(0.0, 0.999);
+              }
             }
           }
-
-          if (!finished && curRatio > 0 && mounted && myGen == _runGen && !_cancelRequested) {
-            final parts = <String>['${(curRatio * 100).toStringAsFixed(1)}%'];
-            if (curFps.isNotEmpty) parts.add(curFps);
-            if (curSpeed.isNotEmpty) parts.add(curSpeed);
-            setState(() {
-              progress = curRatio;
-              statusText = parts.join(' • ');
-            });
-          }
+          if (curRatio > 0) updateUi();
         }
 
         proc.stdout.transform(const SystemEncoding().decoder).listen((chunk) {
           if (finished || !mounted || myGen != _runGen || _cancelRequested) return;
           parseStats(chunk);
         });
+
+        () async {
+          while (!finished && mounted && !_cancelRequested && myGen == _runGen) {
+            await Future.delayed(const Duration(milliseconds: 350));
+            if (finished || !mounted || _cancelRequested || myGen != _runGen || hasRealStats) break;
+            try {
+              if (totalInputBytes > 0) {
+                final ioFile = File('/proc/${proc.pid}/io');
+                if (await ioFile.exists()) {
+                  final rM = RegExp(r'read_bytes:\s*(\d+)').firstMatch(await ioFile.readAsString());
+                  if (rM != null) {
+                    final rb = int.tryParse(rM.group(1)!) ?? 0;
+                    if (baseReadBytes < 0) {
+                      baseReadBytes = rb;
+                    } else if (rb > baseReadBytes && !hasRealStats) {
+                      final effTotal = (totalInputBytes - baseReadBytes).clamp(1, totalInputBytes);
+                      final r = ((rb - baseReadBytes) / effTotal).clamp(0.0, 0.98);
+                      if (r > curRatio) {
+                        curRatio = curRatio + ((r - curRatio) * 0.35);
+                        updateUi();
+                      }
+                    }
+                  }
+                }
+              }
+            } catch (_) {}
+          }
+        }();
 
         proc.stderr.transform(const SystemEncoding().decoder).listen((chunk) {
           for (final l in chunk.split(RegExp(r'[\r\n]+'))) {
@@ -805,11 +845,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       },
       onLog: (log) => logBuf.writeln(log.message),
       onStatistics: (stats) {
-        if (mediaDurationSec > 0 && mounted && !_cancelRequested) {
-          final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 1.0);
+        if (mediaDurationSec > 0 && mounted && !_cancelRequested && myGen == _runGen) {
+          final r = ((stats.time / 1000.0) / mediaDurationSec).clamp(0.0, 0.999);
+          final parts = <String>['${(r * 100).toStringAsFixed(1)}%'];
+          if (stats.videoFps > 0) parts.add('${stats.videoFps.toStringAsFixed(0)} fps');
+          if (stats.speed > 0) parts.add('${stats.speed.toStringAsFixed(2)}x');
           setState(() {
             progress = r;
-            statusText = '${(r * 100).toStringAsFixed(1)}%';
+            statusText = parts.join(' • ');
           });
         }
       },
