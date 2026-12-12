@@ -2076,6 +2076,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           ],
         ),
       ),
+      ),
     );
   }
 }
