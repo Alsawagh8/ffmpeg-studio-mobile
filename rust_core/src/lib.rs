@@ -163,9 +163,6 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         args.push("-vn".to_string());
     } else {
         args.extend(["-c:v".into(), vc.clone()]);
-        if !is_hw && vc_low != "copy" && !req.extra_video_args.contains("-threads") {
-            args.extend(["-threads".into(), "4".into()]);
-        }
         let q_val = req.crf.trim();
         let supports_crf = is_hw || vc_low.contains("264") || vc_low.contains("265") || vc_low.contains("svtav1") || vc_low.contains("vpx") || vc_low.contains("aom");
         if !q_val.is_empty() && supports_crf {
