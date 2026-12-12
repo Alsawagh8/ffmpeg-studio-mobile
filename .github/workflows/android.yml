@@ -121,6 +121,8 @@ jobs:
         run: |
           sed -i 's/minSdk = flutter.minSdkVersion/minSdk = 26/' android/app/build.gradle.kts || true
           sed -i 's/compileSdk = flutter.compileSdkVersion/compileSdk = 36/' android/app/build.gradle.kts || true
+          NDK_VER=$(ls "$ANDROID_HOME/ndk" | sort -V | tail -n 1)
+          if [ -n "$NDK_VER" ]; then sed -i "s/ndkVersion = flutter.ndkVersion/ndkVersion = \"$NDK_VER\"/" android/app/build.gradle.kts || true; fi
           echo "ffmpegKitExtendedBundle=full" >> android/gradle.properties
           echo "ffmpegKitExtendedLicense=gpl" >> android/gradle.properties
           python3 -c 'import os; p="android/app/build.gradle.kts" if os.path.exists("android/app/build.gradle.kts") else "android/app/build.gradle"; s=open(p).read(); s=s.replace("android {", "android {\n    packaging { jniLibs { useLegacyPackaging = true } }", 1); open(p,"w").write(s)'

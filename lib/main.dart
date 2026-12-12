@@ -1571,15 +1571,16 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final denoiseFilter = useVulkanFilters
         ? 'format=nv12,hwupload,nlmeans_vulkan=s=3.0:p=7:r=15,hwdownload,format=nv12'
         : 'hqdn3d=4.0:3.0:6.0:4.5';
+    final vkTag = useVulkanFilters ? ' (Vulkan)' : '';
     final presets = <String, String>{
-      if (ar) 'رفع الدقة إلى HD (720p)': _buildScaleFilter(1280, 720)
-      else 'Upscale to HD (720p)': _buildScaleFilter(1280, 720),
-      if (ar) 'رفع الدقة إلى FHD (1080p)': _buildScaleFilter(1920, 1080)
-      else 'Upscale to FHD (1080p)': _buildScaleFilter(1920, 1080),
-      if (ar) 'رفع الدقة إلى 4K (2160p)': _buildScaleFilter(3840, 2160)
-      else 'Upscale to 4K (2160p)': _buildScaleFilter(3840, 2160),
-      if (ar) 'إزالة التشويش الاحترافية (Denoise)': denoiseFilter
-      else 'Pro Denoise Filter': denoiseFilter,
+      if (ar) 'رفع الدقة إلى HD (720p)$vkTag': _buildScaleFilter(1280, 720)
+      else 'Upscale to HD (720p)$vkTag': _buildScaleFilter(1280, 720),
+      if (ar) 'رفع الدقة إلى FHD (1080p)$vkTag': _buildScaleFilter(1920, 1080)
+      else 'Upscale to FHD (1080p)$vkTag': _buildScaleFilter(1920, 1080),
+      if (ar) 'رفع الدقة إلى 4K (2160p)$vkTag': _buildScaleFilter(3840, 2160)
+      else 'Upscale to 4K (2160p)$vkTag': _buildScaleFilter(3840, 2160),
+      if (ar) 'إزالة التشويش الاحترافية (Denoise)$vkTag': denoiseFilter
+      else 'Pro Denoise Filter$vkTag': denoiseFilter,
       if (ar) 'تصفية وزيادة الحدة والتفاصيل (Sharpen)': 'cas=strength=0.45'
       else 'Sharpen & Detail Enhance (CAS)': 'cas=strength=0.45',
       if (ar) 'تحسين التباين والألوان الذكي (Enhance)': 'eq=contrast=1.06:saturation=1.08:brightness=0.01'
