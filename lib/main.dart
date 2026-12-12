@@ -542,35 +542,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
-  List<String> _splitArgs(String cmd) {
-    final args = <String>[];
-    final buf = StringBuffer();
-    bool inQ = false;
-    String qChar = '"';
-    for (int i = 0; i < cmd.length; i++) {
-      final c = cmd[i];
-      if (inQ) {
-        if (c == qChar) {
-          inQ = false;
-        } else {
-          buf.write(c);
-        }
-      } else if (c == '"' || c == "'") {
-        inQ = true;
-        qChar = c;
-      } else if (c.trim().isEmpty) {
-        if (buf.isNotEmpty) {
-          args.add(buf.toString());
-          buf.clear();
-        }
-      } else {
-        buf.write(c);
-      }
-    }
-    if (buf.isNotEmpty) args.add(buf.toString());
-    return args;
-  }
-
   Future<void> _startEncoding() async {
     final raw = cmdCtrl.text.trim();
     if (raw.isEmpty) {
