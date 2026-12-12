@@ -1602,7 +1602,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String _wrapVulkanFilter(String coreFilter) {
     final upFmt = bitDepth == '10' ? 'p010le' : 'nv12';
     final isVkEnc = videoCodec.toLowerCase().contains('_vulkan') && decompCodec.isEmpty;
-    return isVkEnc ? 'format=$upFmt,hwupload,$coreFilter' : 'format=$upFmt,hwupload,$coreFilter,hwdownload,format=$upFmt';
+    final outSwFmt = bitDepth == '10' ? 'yuv420p10le' : 'yuv420p';
+    return isVkEnc ? 'format=$upFmt,hwupload,$coreFilter' : 'format=$upFmt,hwupload,$coreFilter,hwdownload,format=$upFmt,format=$outSwFmt';
   }
 
   String _buildScaleFilter(int longEdge, int shortEdge) {
@@ -2016,7 +2017,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Widget _buildBottomBar() {
-    return SafeArea(
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: SafeArea(
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(border: Border(top: BorderSide(color: Colors.grey.withValues(alpha: 0.25)))),
