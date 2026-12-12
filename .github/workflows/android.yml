@@ -103,9 +103,8 @@ jobs:
             $NDK/ndk-build -C "$NDK/sources/third_party/shaderc" NDK_PROJECT_PATH=. APP_BUILD_SCRIPT="$NDK/sources/third_party/shaderc/Android.mk" APP_ABI=arm64-v8a APP_PLATFORM=android-$API APP_STL=c++_static libshaderc_combined -j$(nproc)
             mkdir -p $PREFIX/include $PREFIX/lib/pkgconfig
             cp -r "$NDK/sources/third_party/shaderc/include/"* $PREFIX/include/
-            find obj/local/arm64-v8a -name "*.a" -exec cp {} $PREFIX/lib/ \;
-            SHADERC_LIBS=$(ls $PREFIX/lib/*.a | xargs -n1 basename | grep -E 'shaderc|glslang|SPIRV|OGLCompiler|OSDependent|MachineIndependent|GenericCodeGen' | sed 's/^lib/-l/; s/\.a$//' | tr '\n' ' ')
-            printf "prefix=%s\nlibdir=\${prefix}/lib\nincludedir=\${prefix}/include\n\nName: shaderc\nDescription: Google shaderc\nVersion: 2024.1\nLibs: -L\${libdir} -Wl,--start-group %s -Wl,--end-group -lstdc++ -lm\nCflags: -I\${includedir}\n" "$PREFIX" "$SHADERC_LIBS" > $PREFIX/lib/pkgconfig/shaderc.pc
+            cp -f "$NDK/sources/third_party/shaderc/libs/c++_static/arm64-v8a/libshaderc.a" $PREFIX/lib/libshaderc.a
+            printf "prefix=%s\nlibdir=\${prefix}/lib\nincludedir=\${prefix}/include\n\nName: shaderc\nDescription: Google shaderc\nVersion: 2024.1\nLibs: -L\${libdir} -lshaderc -lstdc++ -lm\nCflags: -I\${includedir}\n" "$PREFIX" > $PREFIX/lib/pkgconfig/shaderc.pc
           fi
 
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch n7.1
