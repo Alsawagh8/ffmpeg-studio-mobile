@@ -226,12 +226,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
-  bool _cancelRequested = false;
   double progress = 0.0;
   double mediaDurationSec = 0.0;
   String statusText = '';
   int _resetKey = 0;
-  int _runGen = 0;
   String _lastFullLog = '';
 
   bool get ar => widget.isArabic;
@@ -349,8 +347,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       showSubTracksDropdown = false;
       embeddedSubMode = 'default';
       embeddedSubIndex = 0;
-      _runGen++;
-      _cancelRequested = false;
       isRunning = false;
       subSize = '';
       subColor = '';
@@ -491,8 +487,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       setState(() {
         inputPath = path;
         thumbPath = '';
-        _cancelRequested = false;
-        isRunning = false;
+          isRunning = false;
         progress = 0.0;
         statusText = '';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
@@ -614,7 +609,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Future<void> _stopEncoding() async {
-    _cancelRequested = true;
     setState(() {
       isRunning = false;
       statusText = ar ? '⏹️ تم الإيقاف.' : '⏹️ Stopped.';
