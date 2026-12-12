@@ -204,6 +204,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String subLang = 'ara';
   String vfChain = '';
   bool useVulkanFilters = true;
+  Set<String> supportedFilters = {};
   bool autoAspectScale = true;
   String afChain = '';
   String extraGlobal = '';
@@ -321,11 +322,25 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         }
       }
       found.add('none');
-      if (found.length > 2 && mounted) {
+      final fSet = <String>{};
+      final bin = await _findEmbeddedFfmpegBin();
+      if (bin != null) {
+        try {
+          final r = await Process.run(bin, ['-hide_banner', '-filters'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
+          final fOut = '${r.stdout}\n${r.stderr}';
+          for (final fname in ['scale_vulkan', 'nlmeans_vulkan', 'gblur_vulkan', 'cas', 'zscale', 'hqdn3d', 'bwdif']) {
+            if (fOut.contains(fname)) fSet.add(fname);
+          }
+        } catch (_) {}
+      }
+      if (mounted) {
         setState(() {
-          availableVideoCodecs = found;
-          if (!availableVideoCodecs.contains(videoCodec)) {
-            videoCodec = 'copy';
+          supportedFilters = fSet;
+          if (found.length > 2) {
+            availableVideoCodecs = found;
+            if (!availableVideoCodecs.contains(videoCodec)) {
+              videoCodec = 'copy';
+            }
           }
         });
       }
@@ -1555,7 +1570,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   String _buildScaleFilter(int longEdge, int shortEdge) {
-    if (useVulkanFilters) {
+    if (useVulkanFilters && supportedFilters.contains('scale_vulkan')) {
       if (autoAspectScale) {
         return "format=nv12,hwupload,scale_vulkan=w='if(gte(iw,ih),$longEdge,-2)':h='if(gte(iw,ih),-2,$longEdge)':scaler=lanczos,hwdownload,format=nv12";
       }
@@ -1568,7 +1583,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Widget _buildFiltersTab() {
-    final denoiseFilter = useVulkanFilters
+    final hasVkDenoise = useVulkanFilters && supportedFilters.contains('nlmeans_vulkan');
+    final denoiseFilter = hasVkDenoise
         ? 'format=nv12,hwupload,nlmeans_vulkan=s=3.0:p=7:r=15,hwdownload,format=nv12'
         : 'hqdn3d=4.0:3.0:6.0:4.5';
     final vkTag = useVulkanFilters ? ' (Vulkan)' : '';
@@ -1737,7 +1753,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final audioOut = mergeAudioPath.isNotEmpty ? ' -c:a aac -b:a 192k -shortest' : '';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
-      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "${useVulkanFilters ? "format=nv12,hwupload,scale_vulkan=trunc(iw/2)*2:trunc(ih/2)*2,hwdownload,format=nv12" : "scale=trunc(iw/2)*2:trunc(ih/2)*2"}" -r $fpsStr $vEnc$audioOut "$outVid"';
+      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "${(useVulkanFilters && supportedFilters.contains('scale_vulkan')) ? "format=nv12,hwupload,scale_vulkan=trunc(iw/2)*2:trunc(ih/2)*2,hwdownload,format=nv12" : "scale=trunc(iw/2)*2:trunc(ih/2)*2"}" -r $fpsStr $vEnc$audioOut "$outVid"';
       statusText = '';
     });
   }
