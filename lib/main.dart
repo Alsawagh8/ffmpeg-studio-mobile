@@ -796,7 +796,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               }
             } else {
               // تقدم ناعم متزن بسرعة المعالجة الحقيقية دون قفزات مفاجئة
-              final expectedNow = (targetRatio + estSpeedRatio * 0.3).clamp(0.0, 0.995);
               if (displayRatio < targetRatio) {
                 displayRatio += ((targetRatio - displayRatio) * 0.22).clamp(0.0005, 0.015);
               } else if (estSpeedRatio > 0 && displayRatio < (targetRatio + 0.06).clamp(0.0, 0.99)) {
