@@ -1578,7 +1578,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           FilledButton.icon(
             onPressed: () async {
               final res = await FilePicker.platform.pickFiles(type: FileType.video);
-              if (res != null && res.files.single.path != null) { final vp = res.files.single.path!; setState(() => extractVideoPath = vp); await _probeMedia(vp); await _prepareExtractFramesCommand(); }
+              if (res != null && res.files.single.path != null) { final vp = res.files.single.path!; setState(() => extractVideoPath = vp); await _prepareExtractFramesCommand(); }
             },
             icon: const Icon(Icons.video_library),
             label: Text(ar ? 'اختر فيديو لاستخراج صوره' : 'Select Video to Extract Frames'),
@@ -1667,9 +1667,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       ],
     );
   }
+}
 
-  @override
-  Widget build(BuildContext context) {
+class _KeepAliveTab extends StatefulWidget {
     super.build(context);
     return widget.child;
   }
