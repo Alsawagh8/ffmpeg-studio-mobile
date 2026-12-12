@@ -543,9 +543,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           }
           audioTracks = foundAudio;
           selectedAudioTracks = foundAudio.isNotEmpty ? {0} : {};
-          subTracks = foundSubs; selectedSubTracks = {}; showSubTracksDropdown = foundSubs.isNotEmpty;
+          final defSub = foundSubs.indexWhere((e) => e.toLowerCase().contains('(default)'));
+          subTracks = foundSubs;
+          selectedSubTracks = foundSubs.isNotEmpty ? {defSub >= 0 ? defSub : 0} : {};
+          showSubTracksDropdown = foundSubs.isNotEmpty;
           embeddedSubMode = 'default';
-          embeddedSubIndex = 0; selectedSubTracks = {};
+          embeddedSubIndex = defSub >= 0 ? defSub : 0;
           for (final rawLine in pOut.split('\n')) {
             final line = rawLine.trim();
             if (line.startsWith('Stream #')) {
@@ -1317,7 +1320,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       setState(() {
         audioTracks = foundA; subTracks = foundS;
         if (forAudio) showAudioTracksPanel = true;
-        if (!forAudio && foundS.isNotEmpty) { embeddedSubMode = 'single'; embeddedSubIndex = 0; selectedSubTracks = {}; }
+        if (!forAudio && foundS.isNotEmpty) {
+          final defS = foundS.indexWhere((e) => e.toLowerCase().contains('(default)'));
+          final idxS = defS >= 0 ? defS : 0;
+          embeddedSubMode = 'default';
+          embeddedSubIndex = idxS;
+          selectedSubTracks = {idxS};
+          showSubTracksDropdown = true;
+        }
       });
       _refreshCommand();
     });
@@ -1488,18 +1498,21 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                   if (showSubTracksDropdown) ...[
                     const SizedBox(height: 6),
                     Container(
-                      constraints: const BoxConstraints(maxHeight: 242),
+                      constraints: const BoxConstraints(maxHeight: 286),
                       decoration: BoxDecoration(
                         color: isDark ? const Color(0xFF1E1E28) : Colors.white,
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(color: Colors.grey.withValues(alpha: 0.35)),
                       ),
-                      child: Scrollbar(
-                        thumbVisibility: true,
-                        radius: const Radius.circular(8),
-                        child: ListView.builder(
-                        shrinkWrap: true,
-                        itemCount: subTracks.length,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(15),
+                        child: Scrollbar(
+                          thumbVisibility: true,
+                          radius: const Radius.circular(8),
+                          child: ListView.builder(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            shrinkWrap: true,
+                            itemCount: subTracks.length,
                         itemBuilder: (ctx, i) {
                           final sel = selectedSubTracks.contains(i);
                           return InkWell(
@@ -1525,6 +1538,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                             ),
                           );
                         },
+                      ),
                       ),
                       ),
                     ),
