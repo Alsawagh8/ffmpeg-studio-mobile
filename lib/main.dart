@@ -1667,9 +1667,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       ],
     );
   }
-}
 
-class _KeepAliveTab extends StatefulWidget {
+  @override
+  Widget build(BuildContext context) {
     super.build(context);
     return widget.child;
   }
