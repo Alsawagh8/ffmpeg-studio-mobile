@@ -230,7 +230,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     _cleanTempCache(keepThumb: false);
     _requestStoragePermissions();
     _detectAvailableEncoders();
-    statusText = ar ? 'جاهز للعمل' : 'Ready';
+    statusText = '';
   }
 
   @override
@@ -379,7 +379,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       warnings = [];
       progress = 0.0;
       mediaDurationSec = 0.0;
-      statusText = ar ? 'جاهز للعمل' : 'Ready';
+      statusText = '';
     });
   }
 
@@ -485,7 +485,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         _cancelRequested = false;
         isRunning = false;
         progress = 0.0;
-        statusText = ar ? 'جاهز للعمل' : 'Ready';
+        statusText = '';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
       await _refreshCommand();
@@ -726,13 +726,16 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
         void parseStats(String text) {
           if (finished) return;
-          final fpsM = RegExp(r'(?:fps=|fps:\s*)([\d.]+)').allMatches(text).toList();
+          final fpsM = RegExp(r'fps=\s*([\d.]+)').allMatches(text).toList();
           if (fpsM.isNotEmpty) {
             final fVal = double.tryParse(fpsM.last.group(1)!) ?? 0;
             if (fVal > 0) curFps = '${fVal.toStringAsFixed(0)} fps';
           }
-          final spdM = RegExp(r'speed=\s*([\d.]+x)').allMatches(text).toList();
-          if (spdM.isNotEmpty) curSpeed = spdM.last.group(1)!;
+          final spdM = RegExp(r'speed=\s*([\d.]+)x').allMatches(text).toList();
+          if (spdM.isNotEmpty) {
+            final sVal = double.tryParse(spdM.last.group(1)!) ?? 0;
+            if (sVal > 0) curSpeed = '${sVal.toStringAsFixed(2)}x';
+          }
 
           final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(text).toList();
           if (usM.isNotEmpty && mediaDurationSec > 0) {
@@ -823,6 +826,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     _activeSession = await FFmpegKit.executeAsync(
       cmd,
       onComplete: (session) async {
+        _activeSession = null;
         final rc = session.getReturnCode();
         final logs = logBuf.toString().isNotEmpty ? logBuf.toString() : (session.getLogs() ?? '');
         await _cleanTempCache(keepThumb: true);
@@ -1555,7 +1559,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                   alignment: ar ? Alignment.centerLeft : Alignment.centerRight,
                   child: FittedBox(
                     fit: BoxFit.scaleDown,
-                    child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    child: Directionality(
+                      textDirection: statusText.contains('%') ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
+                      child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ),
                   ),
                 ),
               ),
