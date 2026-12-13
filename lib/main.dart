@@ -547,10 +547,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               await Process.run(binPath, ['-y', '-ss', seekSec, '-i', path, '-frames:v', '1', '-q:v', '4', outThumb], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
               if (await File(outThumb).exists() && mounted) setState(() => thumbPath = outThumb);
             }
-            if (hasVideo) {
-              _preparedSubsInput = '';
-              _prepareSubsFuture = _preExtractMkvFontsOnly(binPath, path);
-            }
+
           } catch (_) {}
         })();
       }
@@ -851,12 +848,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final embMatch = RegExp(r'__EMB_SUB_(\d+)__').firstMatch(cmd);
     if (embMatch != null && inputPath.isNotEmpty) {
       final si = embMatch.group(1)!;
-      if (_preparedSubsInput != inputPath && _prepareSubsFuture != null) {
-        await _prepareSubsFuture;
-      }
       final tmp = await getTemporaryDirectory();
-      final readySub = '${tmp.path}/burn_sub_${DateTime.now().millisecondsSinceEpoch}.ass';
-      await Process.run(binPath, ['-y', '-i', inputPath, '-map', '0:s:$si', readySub], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+      final prepDir = Directory('${tmp.path}/burn_${DateTime.now().millisecondsSinceEpoch}');
+      await prepDir.create(recursive: true);
+      final readySub = '${prepDir.path}/sub.ass';
+      await Process.run(
+        binPath,
+        ['-y', '-dump_attachment:t', '', '-i', inputPath, '-map', '0:s:$si', readySub],
+        workingDirectory: prepDir.path,
+        environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
+      );
+      await _writeFontconfigFile(fontsDir, extraAttachDir: prepDir.path);
       if (await File(readySub).exists()) {
         final escPath = readySub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
         cmd = cmd.replaceAll('__EMB_SUB_${si}__', escPath);
@@ -882,8 +884,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     double targetRatio = 0.0, displayRatio = 0.0, estSpeedRatio = 0.0;
     bool finished = false, hasRealStats = false;
     final startMs = DateTime.now().millisecondsSinceEpoch;
-    int totalInputBytes = 0, baseReadBytes = -1;
-    try { if (inputPath.isNotEmpty && await File(inputPath).exists()) totalInputBytes = await File(inputPath).length(); } catch (_) {}
 
     void updateUi() {
       if (finished || !mounted || myGen != _runGen || _cancelRequested) return;
@@ -948,22 +948,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       while (!finished && mounted && !_cancelRequested && myGen == _runGen) {
         await Future.delayed(const Duration(milliseconds: 300));
         if (finished || !mounted || _cancelRequested || myGen != _runGen) break;
-        if (!hasRealStats) {
-          try {
-            if (totalInputBytes > 0) {
-              final ioFile = File('/proc/${proc.pid}/io');
-              if (await ioFile.exists()) {
-                final rM = RegExp(r'read_bytes:\s*(\d+)').firstMatch(await ioFile.readAsString());
-                if (rM != null) {
-                  final rb = int.tryParse(rM.group(1)!) ?? 0;
-                  if (baseReadBytes < 0) baseReadBytes = rb;
-                  else if (rb > baseReadBytes) targetRatio = ((rb - baseReadBytes) / (totalInputBytes - baseReadBytes).clamp(1, totalInputBytes)).clamp(0.0, 0.95);
-                }
-              }
-            }
-          } catch (_) {}
-          if (targetRatio > displayRatio) displayRatio += (targetRatio - displayRatio) * 0.25;
-        } else {
+        if (hasRealStats) {
           if (displayRatio < targetRatio) displayRatio += ((targetRatio - displayRatio) * 0.22).clamp(0.0005, 0.015);
           else if (estSpeedRatio > 0 && displayRatio < (targetRatio + 0.06).clamp(0.0, 0.99)) displayRatio = (displayRatio + estSpeedRatio * 0.3).clamp(0.0, 0.99);
         }
