@@ -548,10 +548,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               await Process.run(binPath, ['-y', '-ss', seekSec, '-i', path, '-frames:v', '1', '-q:v', '4', outThumb], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
               if (await File(outThumb).exists() && mounted) setState(() => thumbPath = outThumb);
             }
-            if (foundSubs.isNotEmpty) {
+            if (hasVideo) {
               _preparedSubsInput = '';
               _preparedSubsDir = '';
-              _prepareSubsFuture = _preExtractEmbeddedSubsAndFonts(binPath, path, foundSubs.length);
+              _prepareSubsFuture = _preExtractMkvFontsOnly(binPath, path);
             }
           } catch (_) {}
         })();
@@ -645,18 +645,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     return lines.length > 12 ? lines.sublist(lines.length - 12).join('\n') : lines.join('\n');
   }
 
-  Future<void> _preExtractEmbeddedSubsAndFonts(String binPath, String mediaPath, int subCount) async {
+  Future<void> _preExtractMkvFontsOnly(String binPath, String mediaPath) async {
     try {
       final tmp = await getTemporaryDirectory();
-      final prepDir = Directory('${tmp.path}/prep_${DateTime.now().millisecondsSinceEpoch}');
+      final prepDir = Directory('${tmp.path}/mkv_fonts_${DateTime.now().millisecondsSinceEpoch}');
       await prepDir.create(recursive: true);
-      final mapArgs = <String>[];
-      for (int i = 0; i < subCount; i++) {
-        mapArgs.addAll(['-map', '0:s:$i', '${prepDir.path}/sub_$i.ass']);
-      }
       await Process.run(
         binPath,
-        ['-y', '-dump_attachment:t', '', '-i', mediaPath, ...mapArgs],
+        ['-y', '-dump_attachment:t', '', '-i', mediaPath],
         workingDirectory: prepDir.path,
         environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
       );
@@ -861,10 +857,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       if (_preparedSubsInput != inputPath && _prepareSubsFuture != null) {
         await _prepareSubsFuture;
       }
-      if (_preparedSubsInput != inputPath) {
-        await _preExtractEmbeddedSubsAndFonts(binPath, inputPath, subTracks.length);
-      }
-      final readySub = '$_preparedSubsDir/sub_$si.ass';
+      final tmp = await getTemporaryDirectory();
+      final readySub = '${tmp.path}/burn_sub_${DateTime.now().millisecondsSinceEpoch}.ass';
+      await Process.run(binPath, ['-y', '-i', inputPath, '-map', '0:s:$si', readySub], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
       if (await File(readySub).exists()) {
         final escPath = readySub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
         cmd = cmd.replaceAll('__EMB_SUB_${si}__', escPath);
@@ -929,7 +924,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         }
       }
       double sec = 0.0;
-      final usM = RegExp(r'out_time_(?:us|ms)=(\d+)').allMatches(text).toList();
+      final usM = RegExp(r'out_time_us=(\d+)').allMatches(text).toList();
       if (usM.isNotEmpty) { sec = (int.tryParse(usM.last.group(1)!) ?? 0) / 1000000.0; }
       else {
         final tM = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(text).toList();
