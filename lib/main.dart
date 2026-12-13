@@ -186,6 +186,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String volumeDb = '';
   bool loudnorm = false;
   String subPath = '';
+  String fontsDir = '';
   int subMode = 2;
   List<String> audioTracks = [];
   Set<int> selectedAudioTracks = {};
@@ -244,6 +245,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     _cleanTempCache(keepThumb: false);
     _requestStoragePermissions();
     _detectAvailableEncoders();
+    _loadSavedFontsDir();
     statusText = '';
   }
 
@@ -451,6 +453,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       'selected_audio_tracks': (selectedAudioTracks.toList()..sort()),
       'embedded_sub_mode': embeddedSubMode,
       'embedded_sub_index': embeddedSubIndex,
+      'fonts_dir': fontsDir,
       'selected_sub_tracks': (selectedSubTracks.toList()..sort()),
       'vf_chain': vfChain,
       'af_chain': afChain,
@@ -633,6 +636,36 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     return lines.length > 12 ? lines.sublist(lines.length - 12).join('\n') : lines.join('\n');
   }
 
+  Future<void> _loadSavedFontsDir() async {
+    try {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/saved_fonts_dir.txt');
+      if (await f.exists()) {
+        final saved = (await f.readAsString()).trim();
+        if (saved.isNotEmpty && await Directory(saved).exists() && mounted) {
+          setState(() => fontsDir = saved);
+          _refreshCommand();
+        }
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveFontsDir(String path) async {
+    try {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}/saved_fonts_dir.txt');
+      await f.writeAsString(path);
+    } catch (_) {}
+  }
+
+  Future<void> _setKeepScreenOn(bool on) async {
+    if (!Platform.isAndroid) return;
+    try {
+      const ch = MethodChannel('ffmpeg_studio/native');
+      await ch.invokeMethod('keepScreenOn', {'on': on});
+    } catch (_) {}
+  }
+
   Future<void> _scanMediaFile(String cmdStr) async {
     if (!Platform.isAndroid) return;
     try {
@@ -655,9 +688,25 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       setState(() => statusText = ar ? '❌ محرك FFmpeg غير موجود!' : '❌ FFmpeg binary not found!');
       return;
     }
-    final cmd = raw.startsWith('ffmpeg ') ? raw.substring(7) : raw;
+    String cmd = raw.startsWith('ffmpeg ') ? raw.substring(7) : raw;
     final int myGen = ++_runGen;
     setState(() { isRunning = true; _cancelRequested = false; progress = 0.0; statusText = '0.0%'; });
+    await _setKeepScreenOn(true);
+
+    final embMatch = RegExp(r'__EMB_SUB_(\d+)__').firstMatch(cmd);
+    if (embMatch != null && inputPath.isNotEmpty) {
+      final si = embMatch.group(1)!;
+      final tmp = await getTemporaryDirectory();
+      final extSub = '${tmp.path}/burn_sub_${DateTime.now().millisecondsSinceEpoch}.ass';
+      await Process.run(binPath, ['-y', '-i', inputPath, '-map', '0:s:$si', extSub], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+      if (await File(extSub).exists()) {
+        final escPath = extSub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
+        cmd = cmd.replaceAll('__EMB_SUB_${si}__', escPath);
+      } else {
+        final escIn = inputPath.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
+        cmd = cmd.replaceAll("'__EMB_SUB_${si}__'", "'$escIn':si=$si");
+      }
+    }
 
     final logLines = <String>[];
     final logBuf = StringBuffer();
@@ -774,6 +823,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final code = await proc.exitCode;
     finished = true;
     _activeProcess = null;
+    await _setKeepScreenOn(false);
     await _cleanTempCache(keepThumb: true);
     if (!mounted || myGen != _runGen) return;
     setState(() {
@@ -1326,6 +1376,25 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           },
           icon: const Icon(Icons.subtitles),
           label: Text(subPath.isEmpty ? (ar ? 'اختر ملف ترجمة (.srt / .ass)' : 'Select Subtitle') : subPath.split('/').last),
+        ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          onPressed: () async {
+            final dir = await FilePicker.platform.getDirectoryPath();
+            if (dir != null && dir.isNotEmpty) {
+              setState(() => fontsDir = dir);
+              await _saveFontsDir(dir);
+              _refreshCommand();
+            }
+          },
+          icon: const Icon(Icons.font_download_outlined),
+          label: Text(
+            fontsDir.isEmpty
+                ? (ar ? 'مجلد الخطوط الدائم (ASS Fonts)' : 'Saved ASS Fonts Folder')
+                : '${ar ? "مجلد الخطوط" : "Fonts Folder"}: ${fontsDir.split('/').last}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
         ),
         const SizedBox(height: 12),
         _StyledDropdown<int>(

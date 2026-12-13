@@ -37,6 +37,8 @@ pub struct EncodeRequest {
     pub embedded_sub_index: usize,
     #[serde(default)]
     pub selected_sub_tracks: Vec<usize>,
+    #[serde(default)]
+    pub fonts_dir: String,
     pub vf_chain: String,
     pub af_chain: String,
     pub extra_global_args: String,
@@ -134,7 +136,9 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     let mut vc = req.video_codec.split_whitespace().next().unwrap_or("copy").to_string();
     let sp = req.sub_path.trim();
     let sm = req.sub_mode;
-    if vc == "copy" && (!req.vf_chain.trim().is_empty() || (sm == 1 && !sp.is_empty())) {
+    let es_mode = req.embedded_sub_mode.trim();
+    let has_emb_burn = sm == 1 && sp.is_empty() && (!req.selected_sub_tracks.is_empty() || es_mode == "all");
+    if vc == "copy" && (!req.vf_chain.trim().is_empty() || (sm == 1 && (!sp.is_empty() || has_emb_burn))) {
         vc = "libx264".to_string();
     }
 
@@ -313,7 +317,10 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
 
         vfs.push(chain);
     }
-    if sm == 1 && !sp.is_empty() {
+    if sm == 1 && (!sp.is_empty() || has_emb_burn) {
+        let mut opts = Vec::new();
+        let fdir = if req.fonts_dir.trim().is_empty() { "/system/fonts" } else { req.fonts_dir.trim() };
+        opts.push(format!("fontsdir='{}'", escape_sub(fdir)));
         let mut st = Vec::new();
         if !req.sub_font_size.trim().is_empty() {
             st.push(format!("FontSize={}", req.sub_font_size.trim()));
@@ -321,12 +328,16 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         if !req.sub_color.trim().is_empty() {
             st.push(format!("PrimaryColour={}", req.sub_color.trim()));
         }
-        let sub_src = format!("subtitles='{}'", escape_sub(sp));
-        vfs.push(if st.is_empty() {
-            sub_src
+        if !st.is_empty() {
+            opts.push(format!("force_style='{}'", st.join(",")));
+        }
+        let base_sub = if !sp.is_empty() {
+            format!("subtitles='{}'", escape_sub(sp))
         } else {
-            format!("{}:force_style='{}'", sub_src, st.join(","))
-        });
+            let si = req.selected_sub_tracks.first().copied().unwrap_or(req.embedded_sub_index);
+            format!("subtitles='__EMB_SUB_{}__'", si)
+        };
+        vfs.push(format!("{}:{}", base_sub, opts.join(":")));
     }
     if !vfs.is_empty() {
         args.extend(["-vf".into(), vfs.join(",")]);
@@ -357,9 +368,11 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     let sub_codec = if ext == "mp4" || ext == "mov" { "mov_text" } else { "copy" };
     let has_custom_audio = !ac_low.starts_with("none") && !req.selected_audio_tracks.is_empty();
     let has_ext_softsub = sm == 2 && !sp.is_empty();
-    let es_mode = req.embedded_sub_mode.trim();
+    if sm == 1 {
+        args.extend(["-map_chapters".into(), "-1".into()]);
+    }
 
-    if has_custom_audio || has_ext_softsub || es_mode == "all" || !req.selected_sub_tracks.is_empty() {
+    if has_custom_audio || has_ext_softsub || (sm != 1 && (es_mode == "all" || !req.selected_sub_tracks.is_empty())) {
         if !vc_low.starts_with("none") {
             args.extend(["-map".into(), "0:v:0".into()]);
         }
@@ -372,16 +385,18 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
                 args.extend(["-map".into(), "0:a?".into()]);
             }
         }
-        if es_mode == "all" {
-            args.extend(["-map".into(), "0:s?".into(), "-c:s".into(), sub_codec.into()]);
-        } else if !req.selected_sub_tracks.is_empty() {
-            for s_idx in &req.selected_sub_tracks {
-                args.extend(["-map".into(), format!("0:s:{}", s_idx)]);
+        if sm != 1 {
+            if es_mode == "all" {
+                args.extend(["-map".into(), "0:s?".into(), "-c:s".into(), sub_codec.into()]);
+            } else if !req.selected_sub_tracks.is_empty() {
+                for s_idx in &req.selected_sub_tracks {
+                    args.extend(["-map".into(), format!("0:s:{}", s_idx)]);
+                }
+                args.extend(["-c:s".into(), sub_codec.into()]);
             }
-            args.extend(["-c:s".into(), sub_codec.into()]);
-        }
-        if ext == "mkv" && (es_mode == "all" || !req.selected_sub_tracks.is_empty()) {
-            args.extend(["-map".into(), "0:t?".into(), "-c:t".into(), "copy".into()]);
+            if ext == "mkv" && (es_mode == "all" || !req.selected_sub_tracks.is_empty()) {
+                args.extend(["-map".into(), "0:t?".into(), "-c:t".into(), "copy".into()]);
+            }
         }
         if has_ext_softsub {
             args.extend(["-map".into(), "1:0".into(), "-c:s".into(), sub_codec.into()]);
@@ -390,7 +405,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
             }
         }
     }
-    if es_mode == "none" {
+    if es_mode == "none" || sm == 1 {
         args.push("-sn".into());
     }
 

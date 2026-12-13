@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/src/main/jniLibs/arm64-v8a
-          key: ffmpeg-master-default-full-arm64-v1
+          key: ffmpeg-master-libass-harfbuzz-fribidi-arm64-v2
 
       - name: Build Latest FFmpeg Default Full Engine for Android ARM64
         if: steps.cache-ffmpeg-unified.outputs.cache-hit != 'true'
@@ -128,6 +128,24 @@ jobs:
             cp -r "$NDK/sources/third_party/shaderc/third_party/glslang/glslang/Public/"* $PREFIX/include/glslang/Public/ || true
           fi
 
+          gh repo clone freetype/freetype freetype -- --depth 1 --branch VER-2-13-3
+          cmake -S freetype -B freetype/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DCMAKE_INSTALL_PREFIX=$PREFIX -DBUILD_SHARED_LIBS=OFF -DFT_DISABLE_ZLIB=OFF -DFT_DISABLE_BZIP2=ON -DFT_DISABLE_PNG=ON -DFT_DISABLE_HARFBUZZ=ON -DFT_DISABLE_BROTLI=ON -DCMAKE_BUILD_TYPE=Release
+          ninja -C freetype/build install
+
+          gh repo clone fribidi/fribidi fribidi -- --depth 1 --branch v1.0.16
+          pip install --quiet meson ninja && hash -r
+          printf "[binaries]\nc = '%s'\ncpp = '%s'\nar = '%s'\nstrip = '%s'\npkg-config = 'pkg-config'\n[host_machine]\nsystem = 'android'\ncpu_family = 'aarch64'\ncpu = 'aarch64'\nendian = 'little'\n" "$CC" "$CXX" "$AR" "$STRIP" > cross_arm64_resolved.txt
+          meson setup fribidi/build fribidi --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Ddocs=false -Dtests=false -Dbin=false
+          ninja -C fribidi/build install
+
+          gh repo clone harfbuzz/harfbuzz harfbuzz -- --depth 1 --branch 10.2.0
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" meson setup harfbuzz/build harfbuzz --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dcairo=disabled -Dicu=disabled -Dtests=disabled -Ddocs=disabled
+          ninja -C harfbuzz/build install
+
+          gh repo clone libass/libass libass -- --depth 1 --branch 0.17.3
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" meson setup libass/build libass --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Dasm=disabled -Dfontconfig=disabled -Ddirectwrite=disabled -Dcoretext=disabled -Drequire-system-font-provider=false
+          ninja -C libass/build install
+
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch master
 
           cd ffmpeg
@@ -146,7 +164,7 @@ jobs:
             --enable-gpl --enable-version3 \
             --enable-jni --enable-mediacodec \
             --enable-libx264 --enable-libx265 --enable-libsvtav1 \
-            --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg \
+            --enable-libvpx --enable-libwebp --enable-libopus --enable-libzimg --enable-libass \
             --enable-vulkan \
             --enable-pic || (tail -n 40 ffbuild/config.log && exit 1)
           make -j$(nproc)
@@ -173,7 +191,7 @@ jobs:
           python3 -c 'import os; p="android/app/build.gradle.kts" if os.path.exists("android/app/build.gradle.kts") else "android/app/build.gradle"; s=open(p).read(); s=s.replace("android {", "android {\n    packaging { jniLibs { useLegacyPackaging = true } }", 1); open(p,"w").write(s)'
           sed -i 's/android:label="ffmpeg_studio"/android:label="FFmpeg Studio"/g' android/app/src/main/AndroidManifest.xml
           python3 -c 'p="android/app/src/main/AndroidManifest.xml"; s=open(p).read(); perms="\n    ".join(["<uses-permission android:name=\"android.permission."+x+"\"/>" for x in ["READ_EXTERNAL_STORAGE","WRITE_EXTERNAL_STORAGE","READ_MEDIA_VIDEO","READ_MEDIA_AUDIO","READ_MEDIA_IMAGES"]]); s=s.replace("<application", perms+"\n    <application android:requestLegacyExternalStorage=\"true\"", 1); open(p,"w").write(s)'
-          python3 -c 'open("android/app/src/main/kotlin/io/github/alsawagh8/ffmpeg_studio/MainActivity.kt","w").write("package io.github.alsawagh8.ffmpeg_studio\nimport android.media.MediaScannerConnection\nimport io.flutter.embedding.android.FlutterActivity\nimport io.flutter.embedding.engine.FlutterEngine\nimport io.flutter.plugin.common.MethodChannel\nclass MainActivity: FlutterActivity() {\n  override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n    super.configureFlutterEngine(flutterEngine)\n    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, \"ffmpeg_studio/native\").setMethodCallHandler { call, result ->\n      when (call.method) {\n        \"getNativeLibDir\" -> result.success(applicationInfo.nativeLibraryDir)\n        \"scanFile\" -> { val p = call.argument<String>(\"path\"); if (p != null) MediaScannerConnection.scanFile(this, arrayOf(p), null, null); result.success(true) }\n        else -> result.notImplemented()\n      }\n    }\n  }\n}\n")'
+          python3 -c 'open("android/app/src/main/kotlin/io/github/alsawagh8/ffmpeg_studio/MainActivity.kt","w").write("package io.github.alsawagh8.ffmpeg_studio\nimport android.media.MediaScannerConnection\nimport io.flutter.embedding.android.FlutterActivity\nimport io.flutter.embedding.engine.FlutterEngine\nimport io.flutter.plugin.common.MethodChannel\nclass MainActivity: FlutterActivity() {\n  override fun configureFlutterEngine(flutterEngine: FlutterEngine) {\n    super.configureFlutterEngine(flutterEngine)\n    MethodChannel(flutterEngine.dartExecutor.binaryMessenger, \"ffmpeg_studio/native\").setMethodCallHandler { call, result ->\n      when (call.method) {\n        \"getNativeLibDir\" -> result.success(applicationInfo.nativeLibraryDir)\n        \"scanFile\" -> { val p = call.argument<String>(\"path\"); if (p != null) MediaScannerConnection.scanFile(this, arrayOf(p), null, null); result.success(true) }\n        \"keepScreenOn\" -> { val on = call.argument<Boolean>(\"on\") ?: false; if (on) window.addFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) else window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON); result.success(true) }\n        else -> result.notImplemented()\n      }\n    }\n  }\n}\n")'
           sed -i 's/buildTypes {/lint { checkReleaseBuilds = false; abortOnError = false }\n    buildTypes {/' android/app/build.gradle.kts || true
 
       - name: Configure Official Release Signing
