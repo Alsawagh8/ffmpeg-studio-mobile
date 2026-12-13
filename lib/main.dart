@@ -214,6 +214,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String extraGlobal = '';
   String extraVideo = '';
   String imgFormat = 'avif';
+  List<String> convertImgPaths = [];
   double imgQuality = 85;
   String decompCodec = '';
   bool showDecompPanel = false;
@@ -1852,12 +1853,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Future<void> _prepareImageCommand() async {
-    if (inputPath.isEmpty) return;
+    final targets = convertImgPaths.isNotEmpty ? convertImgPaths : (inputPath.isNotEmpty ? [inputPath] : <String>[]);
+    if (targets.isEmpty) return;
     Directory dir = Platform.isAndroid
         ? Directory('/storage/emulated/0/Download/FFmpegStudio')
         : await getApplicationDocumentsDirectory();
     if (!await dir.exists()) await dir.create(recursive: true);
-    final base = inputPath.split('/').last.replaceAll(RegExp(r'\.[^.]+\$'), '');
+    final firstSrc = targets.first;
+    final base = firstSrc.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
     final out = '${dir.path}/${base}_studio.$imgFormat';
     String vArgs;
     if (imgFormat == 'webp') {
@@ -1876,7 +1879,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       vArgs = '-c:v png';
     }
     setState(() {
-      cmdCtrl.text = 'ffmpeg -y -i "$inputPath" $vArgs "$out"';
+      cmdCtrl.text = 'ffmpeg -y -i "$firstSrc" $vArgs "$out"';
       statusText = ar ? 'جاهز — اضغط بدء التحويل' : 'Ready — press Start';
     });
   }
@@ -1962,15 +1965,21 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         if (imgToolMode == 0) ...[
           FilledButton.icon(
             onPressed: () async {
-              final res = await FilePicker.platform.pickFiles(type: FileType.image, allowCompression: false);
-              if (res != null && res.files.single.path != null) { setState(() => inputPath = res.files.single.path!); await _prepareImageCommand(); }
+              final res = await FilePicker.platform.pickFiles(type: FileType.image, allowMultiple: true);
+              if (res != null) {
+                final paths = res.paths.whereType<String>().where((p) => p.isNotEmpty).toList();
+                if (paths.isNotEmpty) {
+                  setState(() { convertImgPaths = paths; inputPath = paths.first; });
+                  await _prepareImageCommand();
+                }
+              }
             },
             icon: const Icon(Icons.image_search),
-            label: Text(ar ? 'اختر صورة' : 'Select Image'),
+            label: Text(ar ? 'اختر صورة (أو عدة صور)' : 'Select Image(s)'),
           ),
           if (cleanImgName.isNotEmpty) ...[
             const SizedBox(height: 8),
-            Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(cleanImgName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
+            Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(convertImgPaths.length > 1 ? '$cleanImgName (+${convertImgPaths.length - 1})' : cleanImgName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
           ],
           const SizedBox(height: 16),
           _StyledDropdown<String>(
@@ -1988,6 +1997,38 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             const SizedBox(height: 16),
             Text(ar ? 'جودة الصورة: ${imgQuality.toInt()}%' : 'Image Quality: ${imgQuality.toInt()}%', style: const TextStyle(fontWeight: FontWeight.w600)),
             Slider(value: imgQuality, min: 10, max: 100, divisions: 18, label: '${imgQuality.toInt()}%', onChanged: (v) async { setState(() => imgQuality = v); await _prepareImageCommand(); }),
+          ],
+          if (convertImgPaths.isNotEmpty || inputPath.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Builder(builder: (context) {
+              final imgs = convertImgPaths.isNotEmpty ? convertImgPaths : [inputPath];
+              final showCount = imgs.length > 4 ? 4 : imgs.length;
+              final extraCount = imgs.length - 4;
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 260),
+                  child: GridView.builder(
+                    shrinkWrap: true,
+                    physics: const NeverScrollableScrollPhysics(),
+                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: showCount == 1 ? 1 : 2, crossAxisSpacing: 8, mainAxisSpacing: 8, childAspectRatio: 1),
+                    itemCount: showCount,
+                    itemBuilder: (_, idx) {
+                      final isMore = idx == 3 && extraCount > 0;
+                      return ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Container(color: Colors.black12, child: Image.file(File(imgs[idx]), fit: BoxFit.cover, cacheWidth: 320)),
+                            if (isMore) Container(color: Colors.black.withValues(alpha: 0.62), child: Center(child: Text('+$extraCount', style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.bold)))),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              );
+            }),
           ],
         ] else if (imgToolMode == 1) ...[
           FilledButton.icon(
@@ -2140,6 +2181,80 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               ),
             ],
           ]),
+          if (mergeImgPaths.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Builder(builder: (context) {
+              final sorted = List<String>.from(mergeImgPaths)..sort();
+              final previewFrames = sorted.take(3).toList();
+              final folderName = sorted.first.split('/').length > 1 ? sorted.first.split('/')[sorted.first.split('/').length - 2] : 'Frames';
+              final fpsVal = double.tryParse(mergeFps.trim()) ?? 24.0;
+              final estSec = fpsVal > 0 ? (sorted.length / fpsVal).toStringAsFixed(1) : '0.0';
+              return Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 270),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        width: 96,
+                        height: 18,
+                        margin: const EdgeInsets.only(left: 12),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.shade700,
+                          borderRadius: const BorderRadius.only(topLeft: Radius.circular(10), topRight: Radius.circular(10)),
+                        ),
+                      ),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(color: Colors.amber.shade700, width: 1.5),
+                        ),
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: 82,
+                              child: Row(
+                                children: List.generate(previewFrames.length, (i) {
+                                  return Expanded(
+                                    child: Padding(
+                                      padding: EdgeInsets.only(right: i == previewFrames.length - 1 ? 0 : 6),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Image.file(File(previewFrames[i]), fit: BoxFit.cover, height: 82, cacheWidth: 240),
+                                      ),
+                                    ),
+                                  );
+                                }),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Icon(Icons.folder_special, color: Colors.amber.shade800, size: 18),
+                                const SizedBox(width: 6),
+                                Expanded(
+                                  child: Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Text(folderName, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
+                                  ),
+                                ),
+                                Text(
+                                  ar ? '${sorted.length} فريم • ${estSec}ث' : '${sorted.length} frames • ${estSec}s',
+                                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.amber.shade900),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }),
+          ],
         ],
       ],
     );
