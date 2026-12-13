@@ -1956,6 +1956,166 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     });
   }
 
+  Future<void> _pickMergeImageFolder() async {
+    Future<void> openSystemSafFallback() async {
+      final dirPath = await FilePicker.platform.getDirectoryPath();
+      if (dirPath != null) {
+        List<String> imgs = [];
+        if (Platform.isAndroid && dirPath.startsWith('content://')) {
+          try {
+            const ch = MethodChannel('ffmpeg_studio/native');
+            final list = await ch.invokeListMethod<String>('listSafDir', {'uri': dirPath});
+            if (list != null) {
+              imgs = list.where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)$', caseSensitive: false).hasMatch(p)).toList()..sort();
+            }
+          } catch (_) {}
+        } else {
+          final dir = Directory(dirPath);
+          if (await dir.exists()) {
+            imgs = dir.listSync().whereType<File>().map((f) => f.path).where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)$', caseSensitive: false).hasMatch(p)).toList()..sort();
+          }
+        }
+        if (imgs.isNotEmpty) {
+          setState(() => mergeImgPaths = imgs);
+          await _prepareMergeImagesCommand();
+        }
+      }
+    }
+
+    if (!Platform.isAndroid) {
+      await openSystemSafFallback();
+      return;
+    }
+
+    const ch = MethodChannel('ffmpeg_studio/native');
+    final rawFolders = await ch.invokeListMethod<Map>('scanImageFolders') ?? [];
+    final folders = <Map<String, dynamic>>[];
+    final seenKeys = <String>{};
+
+    for (final rf in rawFolders) {
+      final key = (rf['key'] ?? '').toString();
+      final name = (rf['name'] ?? 'Images').toString();
+      final paths = ((rf['paths'] as List?) ?? []).map((e) => e.toString()).where((p) => p.isNotEmpty).toList()..sort();
+      final uris = ((rf['uris'] as List?) ?? []).map((e) => e.toString()).where((p) => p.isNotEmpty).toList();
+      if (paths.isNotEmpty || uris.isNotEmpty) {
+        seenKeys.add(key);
+        final low = '${name.toLowerCase()} ${key.toLowerCase()}';
+        folders.add({'key': key, 'name': name, 'paths': paths, 'uris': uris, 'isFrame': low.contains('frame') || low.contains('فريم')});
+      }
+    }
+
+    for (final base in ['/storage/emulated/0/Download', '/storage/emulated/0/Pictures', '/storage/emulated/0/DCIM']) {
+      final bd = Directory(base);
+      if (await bd.exists()) {
+        try {
+          for (final sub in bd.listSync(followLinks: false).whereType<Directory>()) {
+            if (seenKeys.contains(sub.path)) continue;
+            final imgs = sub.listSync().whereType<File>().map((f) => f.path).where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)$', caseSensitive: false).hasMatch(p)).toList()..sort();
+            if (imgs.isNotEmpty) {
+              seenKeys.add(sub.path);
+              final name = sub.path.split('/').last;
+              final low = name.toLowerCase();
+              folders.add({'key': sub.path, 'name': name, 'paths': imgs, 'uris': <String>[], 'isFrame': low.contains('frame') || low.contains('فريم')});
+            }
+          }
+        } catch (_) {}
+      }
+    }
+
+    folders.sort((a, b) {
+      final fa = a['isFrame'] == true ? 0 : 1;
+      final fb = b['isFrame'] == true ? 0 : 1;
+      if (fa != fb) return fa.compareTo(fb);
+      return (a['name'] as String).toLowerCase().compareTo((b['name'] as String).toLowerCase());
+    });
+
+    if (!mounted) return;
+    if (folders.isEmpty) {
+      await openSystemSafFallback();
+      return;
+    }
+
+    final picked = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Expanded(child: Text(ar ? 'اختر مجلد الصور' : 'Select Image Folder', style: const TextStyle(fontSize: 16))),
+            TextButton.icon(
+              onPressed: () => Navigator.pop(ctx, {'_saf': true}),
+              icon: const Icon(Icons.folder_open, size: 16),
+              label: Text(ar ? 'منتقي النظام' : 'System', style: const TextStyle(fontSize: 12)),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          height: 380,
+          child: ListView.separated(
+            itemCount: folders.length,
+            separatorBuilder: (_, __) => const Divider(height: 1),
+            itemBuilder: (_, idx) {
+              final item = folders[idx];
+              final isFrame = item['isFrame'] == true;
+              final paths = item['paths'] as List<String>;
+              final uris = item['uris'] as List<String>;
+              final count = paths.isNotEmpty ? paths.length : uris.length;
+              final thumbFile = paths.isNotEmpty && File(paths.first).existsSync() ? File(paths.first) : null;
+              return ListTile(
+                leading: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: SizedBox(
+                    width: 46,
+                    height: 46,
+                    child: thumbFile != null
+                        ? Image.file(thumbFile, fit: BoxFit.cover, cacheWidth: 120)
+                        : Container(
+                            color: (isFrame ? Colors.amber : Colors.teal).withValues(alpha: 0.16),
+                            child: Icon(isFrame ? Icons.movie_filter : Icons.folder, color: isFrame ? Colors.amber.shade800 : Colors.teal),
+                          ),
+                  ),
+                ),
+                title: Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(item['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: isFrame ? FontWeight.bold : FontWeight.w500)),
+                ),
+                subtitle: Text(
+                  ar ? '$count صورة${isFrame ? " • مجلد فريمات" : ""}' : '$count images${isFrame ? " • Frames" : ""}',
+                  style: TextStyle(fontSize: 12, color: isFrame ? Colors.amber.shade800 : null),
+                ),
+                trailing: const Icon(Icons.touch_app, size: 18),
+                onTap: () => Navigator.pop(ctx, item),
+              );
+            },
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إلغاء' : 'Cancel')),
+        ],
+      ),
+    );
+
+    if (picked == null) return;
+    if (picked['_saf'] == true) {
+      await openSystemSafFallback();
+      return;
+    }
+
+    final paths = (picked['paths'] as List<String>).where((p) => File(p).existsSync()).toList()..sort();
+    List<String> finalImgs = paths;
+    if (finalImgs.isEmpty) {
+      final uris = picked['uris'] as List<String>;
+      if (uris.isNotEmpty) {
+        final mat = await ch.invokeListMethod<String>('materializeMediaUris', {'items': uris}) ?? [];
+        finalImgs = mat..sort();
+      }
+    }
+    if (finalImgs.isNotEmpty) {
+      setState(() => mergeImgPaths = finalImgs);
+      await _prepareMergeImagesCommand();
+    }
+  }
+
   Widget _buildImagesTab() {
     final cleanImgName = inputPath.isEmpty ? '' : inputPath.split('/').last;
     final cleanVidName = extractVideoPath.isEmpty ? '' : extractVideoPath.split('/').last;
@@ -2084,36 +2244,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           Row(children: [
             Expanded(
               child: FilledButton.icon(
-                onPressed: () async {
-                  final dirPath = await FilePicker.platform.getDirectoryPath();
-                  if (dirPath != null) {
-                    List<String> imgs = [];
-                    if (Platform.isAndroid && dirPath.startsWith('content://')) {
-                      try {
-                        const ch = MethodChannel('ffmpeg_studio/native');
-                        final list = await ch.invokeListMethod<String>('listSafDir', {'uri': dirPath});
-                        if (list != null) {
-                          imgs = list.where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)\$', caseSensitive: false).hasMatch(p)).toList()..sort();
-                        }
-                      } catch (_) {}
-                    } else {
-                      final dir = Directory(dirPath);
-                      if (await dir.exists()) {
-                        imgs = dir
-                            .listSync()
-                            .whereType<File>()
-                            .map((f) => f.path)
-                            .where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)\$', caseSensitive: false).hasMatch(p))
-                            .toList()
-                          ..sort();
-                      }
-                    }
-                    if (imgs.isNotEmpty) {
-                      setState(() => mergeImgPaths = imgs);
-                      await _prepareMergeImagesCommand();
-                    }
-                  }
-                },
+                onPressed: _pickMergeImageFolder,
                 icon: const Icon(Icons.folder_open),
                 label: Text(ar ? 'اختر مجلد صور' : 'Select Folder', style: const TextStyle(fontSize: 12.5)),
               ),
