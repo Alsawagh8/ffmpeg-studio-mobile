@@ -106,21 +106,24 @@ pub fn check_compatibility(fmt_raw: &str, vcodec_raw: &str, acodec_raw: &str, is
     let vc = vcodec_raw.split_whitespace().next().unwrap_or("").to_lowercase();
     let ac = acodec_raw.split_whitespace().next().unwrap_or("").to_lowercase();
 
-    if !vc.is_empty() && vc != "copy" && !vc.starts_with("none") {
+    if !vc.is_empty() && !vc.starts_with("none") {
         if fmt == "webm" && !(vc.contains("vp8") || vc.contains("vp9") || vc.contains("av1")) {
-            warns.push(if is_ar { "⚠️ حاوية WebM تدعم VP8 و VP9 و AV1 فقط.".into() } else { "⚠️ WebM container only supports VP8, VP9, and AV1.".into() });
-        } else if fmt == "gif" && vc != "gif" {
-            warns.push(if is_ar { "⚠️ صيغة GIF تتطلب اختيار ترميز gif فقط.".into() } else { "⚠️ GIF format requires the gif encoder.".into() });
+            warns.push(if is_ar { "⚠️ حاوية WebM لا تعمل إلا مع ترميزات الفيديو: VP8 (libvpx) أو VP9 (libvpx-vp9) أو AV1 (libsvtav1/av1_mediacodec) فقط.".into() } else { "⚠️ WebM only works with VP8 (libvpx), VP9 (libvpx-vp9), or AV1 video codecs.".into() });
+        } else if fmt == "gif" && vc != "gif" && vc != "copy" {
+            warns.push(if is_ar { "⚠️ صيغة GIF المتحركة تتطلب اختيار ترميز gif فقط.".into() } else { "⚠️ GIF format requires the gif encoder.".into() });
+        } else if fmt == "apng" && vc != "apng" && vc != "copy" {
+            warns.push(if is_ar { "⚠️ صيغة APNG المتحركة تتطلب اختيار ترميز apng فقط.".into() } else { "⚠️ APNG format requires the apng encoder.".into() });
         }
     }
 
-    if !ac.is_empty() && ac != "copy" && !ac.starts_with("none") {
-        if fmt == "webm" && !["libopus", "opus", "libvorbis"].contains(&ac.as_str()) {
-            warns.push(if is_ar { "⚠️ حاوية WebM تدعم الصوت libopus أو libvorbis فقط.".into() } else { "⚠️ WebM container only supports libopus or libvorbis audio.".into() });
+    if !ac.is_empty() && !ac.starts_with("none") {
+        if fmt == "webm" && !["libopus", "opus", "libvorbis", "vorbis"].contains(&ac.as_str()) {
+            warns.push(if is_ar { "⚠️ حاوية WebM لا تعمل إلا مع ترميزات الصوت: libopus أو vorbis فقط (أو اختر none بدون صوت).".into() } else { "⚠️ WebM only works with libopus or vorbis audio codecs (or none).".into() });
         } else if (fmt == "mp4" || fmt == "m4a")
+            && ac != "copy"
             && !["aac", "libmp3lame", "mp3", "ac3", "eac3", "alac", "flac", "libopus", "opus"].contains(&ac.as_str())
         {
-            warns.push(if is_ar { "⚠️ حاوية MP4/M4A لا تدعم ترميز الصوت المختار.".into() } else { "⚠️ MP4/M4A container does not support this audio encoder.".into() });
+            warns.push(if is_ar { "⚠️ حاوية MP4/M4A لا تدعم ترميز الصوت المختار (يفضّل aac أو libopus أو ac3).".into() } else { "⚠️ MP4/M4A container does not support this audio codec (use aac, libopus, or ac3).".into() });
         }
     }
     warns
@@ -134,12 +137,19 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     }
 
     let mut vc = req.video_codec.split_whitespace().next().unwrap_or("copy").to_string();
+    let fmt_l = req.format.trim().to_lowercase();
     let sp = req.sub_path.trim();
     let sm = req.sub_mode;
     let es_mode = req.embedded_sub_mode.trim();
     let has_emb_burn = sm == 1 && sp.is_empty() && (!req.selected_sub_tracks.is_empty() || es_mode == "all");
-    if vc == "copy" && (!req.vf_chain.trim().is_empty() || (sm == 1 && (!sp.is_empty() || has_emb_burn))) {
-        vc = "libx264".to_string();
+    if vc == "copy" {
+        if fmt_l == "gif" { vc = "gif".to_string(); }
+        else if fmt_l == "apng" { vc = "apng".to_string(); }
+        else if fmt_l == "webp" { vc = "libwebp".to_string(); }
+        else if fmt_l == "avif" { vc = "libsvtav1".to_string(); }
+        else if !req.vf_chain.trim().is_empty() || (sm == 1 && (!sp.is_empty() || has_emb_burn)) {
+            vc = "libx264".to_string();
+        }
     }
 
 
@@ -284,7 +294,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     if ac_low.starts_with("none") {
         args.push("-an".to_string());
     } else {
-        let final_ac = if ac_low == "opus" { "libopus".to_string() } else { ac.clone() };
+        let final_ac = if ac_low == "opus" { "libopus".to_string() } else if ac_low == "vorbis" { "libvorbis".to_string() } else if ac_low == "dts" { "dca".to_string() } else { ac.clone() };
         args.extend(["-c:a".into(), final_ac.clone()]);
         if ac_low != "copy" {
             let ab = req.audio_bitrate.trim();
@@ -410,7 +420,11 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     }
 
     let fmt_out = req.format.trim().to_lowercase();
-    if (fmt_out == "mp4" || fmt_out == "mov") && !req.extra_global_args.contains("movflags") && !req.extra_video_args.contains("movflags") {
+    if ["gif", "webp", "apng"].contains(&fmt_out.as_str()) {
+        if !args.iter().any(|x| x == "-an") { args.push("-an".into()); }
+        if !args.iter().any(|x| x == "-loop") { args.extend(["-loop".into(), "0".into()]); }
+        if fmt_out == "apng" && !args.iter().any(|x| x == "-plays") { args.extend(["-plays".into(), "0".into()]); }
+    } else if (fmt_out == "mp4" || fmt_out == "mov") && !req.extra_global_args.contains("movflags") && !req.extra_video_args.contains("movflags") {
         args.extend(["-movflags".into(), "+frag_keyframe+empty_moov".into()]);
     }
     args.extend(["-max_muxing_queue_size".into(), "8192".into()]);

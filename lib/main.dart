@@ -296,7 +296,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       'copy', 'hevc_mediacodec (GPU)', 'h264_mediacodec (GPU)', 'av1_mediacodec (GPU)',
       'libsvtav1', 'libx265', 'libx264', 'libvpx-vp9',
       'prores_ks (Proxy - 0)', 'prores_ks (LT - 1)', 'prores_ks (Standard - 2)',
-      'prores_ks (HQ - 3)', 'prores_ks (4444 - 4)', 'prores', 'prores_aw', 'libaom-av1', 'none',
+      'prores_ks (HQ - 3)', 'prores_ks (4444 - 4)', 'prores', 'prores_aw', 'libaom-av1',
+      'libvpx (VP8)', 'mpeg4', 'mpeg2video', 'wmv2', 'ffv1 (Lossless)', 'gif', 'libwebp', 'apng', 'none',
     ];
     final bin = await _findEmbeddedFfmpegBin();
     if (bin != null) {
@@ -1058,14 +1059,38 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     );
   }
 
+  void _autoFixFormatCompatibility() {
+    final f = format.toLowerCase();
+    setState(() {
+      if (f == 'webm') {
+        final vcL = videoCodec.toLowerCase();
+        if (!(vcL.contains('vp8') || vcL.contains('vp9') || vcL.contains('av1'))) videoCodec = 'libvpx-vp9';
+        final acL = audioCodec.toLowerCase();
+        if (!['libopus', 'opus', 'libvorbis', 'vorbis', 'none'].contains(acL)) audioCodec = 'libopus';
+      } else if (f == 'gif') {
+        videoCodec = 'gif'; audioCodec = 'none';
+      } else if (f == 'apng') {
+        videoCodec = 'apng'; audioCodec = 'none';
+      } else if (f == 'webp') {
+        videoCodec = 'libwebp'; audioCodec = 'none';
+      } else if (f == 'avif') {
+        videoCodec = 'libsvtav1'; audioCodec = 'none';
+      } else if (f == 'mp4' || f == 'm4a') {
+        final acL = audioCodec.toLowerCase();
+        if (!['copy', 'aac', 'libmp3lame', 'ac3', 'eac3', 'alac', 'flac', 'libopus', 'none'].contains(acL)) audioCodec = 'aac';
+      }
+    });
+    _refreshCommand();
+  }
+
   Widget _buildGeneralTab() {
     final formatItems = <DropdownMenuItem<String>>[
       DropdownMenuItem<String>(value: '_hdr_v', enabled: false, child: Text(ar ? '── 🎬 صيغ الفيديو ──' : '── 🎬 Video Formats ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
-      ...['mkv', 'mp4', 'webm', 'mov', 'avi'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
+      ...['mkv', 'mp4', 'webm', 'mov', 'avi', 'ts', 'flv', '3gp'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
       DropdownMenuItem<String>(value: '_hdr_a', enabled: false, child: Text(ar ? '── 🎵 صيغ الصوت ──' : '── 🎵 Audio Formats ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
-      ...['m4a', 'opus', 'mp3', 'flac', 'wav'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
+      ...['m4a', 'opus', 'mp3', 'flac', 'wav', 'ogg', 'mka', 'ac3', 'aiff'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
       DropdownMenuItem<String>(value: '_hdr_i', enabled: false, child: Text(ar ? '── 🎞️ صور متحركة ──' : '── 🎞️ Animated ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
-      ...['gif', 'webp'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
+      ...['gif', 'webp', 'apng', 'avif'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
     ];
     final cleanFileName = inputPath.isEmpty ? '' : inputPath.split('/').last;
     return ListView(
@@ -1103,6 +1128,36 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             }
           },
         ),
+        if (warnings.isNotEmpty) ...[
+          const SizedBox(height: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: Colors.amber.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.amber.shade700, width: 1),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.warning_amber_rounded, color: Colors.amber.shade700, size: 22),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    warnings.join('
+'),
+                    style: const TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w500),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                FilledButton.tonal(
+                  style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6), minimumSize: Size.zero, tapTargetSize: MaterialTapTargetSize.shrinkWrap),
+                  onPressed: _autoFixFormatCompatibility,
+                  child: Text(ar ? 'ضبط تلقائي' : 'Auto-Fix', style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold)),
+                ),
+              ],
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         if (thumbPath.isNotEmpty) ...[
           IgnorePointer(
@@ -1431,7 +1486,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Widget _buildAudioTab() {
-    const aCodecs = ['copy', 'aac', 'libopus', 'eac3', 'ac3', 'flac', 'libmp3lame', 'pcm_s16le', 'none'];
+    const aCodecs = ['copy', 'aac', 'libopus', 'eac3', 'ac3', 'flac', 'alac', 'libmp3lame', 'vorbis', 'dts', 'pcm_s16le', 'pcm_s24le', 'none'];
     final aBrItems = <MapEntry<String, String>>[
       MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
       const MapEntry('96k', '96 kbps'),
@@ -1465,6 +1520,19 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             const DropdownMenuItem(value: '8', child: Text('7.1 Surround')),
           ],
           onChanged: (v) { if (v != null) { setState(() => audioChannels = v); _refreshCommand(); } },
+        ),
+        const SizedBox(height: 12),
+        _StyledDropdown<String>(
+          value: sampleRate,
+          labelText: ar ? 'تردد الصوت / الهرتز (-ar)' : 'Sample Rate (-ar)',
+          items: [
+            DropdownMenuItem(value: '', child: Text(ar ? 'الأصلي (Original)' : 'Original')),
+            const DropdownMenuItem(value: '44100', child: Text('44100 Hz (44.1 kHz)')),
+            const DropdownMenuItem(value: '48000', child: Text('48000 Hz (48 kHz)')),
+            const DropdownMenuItem(value: '96000', child: Text('96000 Hz (96 kHz Hi-Res)')),
+            const DropdownMenuItem(value: '192000', child: Text('192000 Hz (192 kHz Studio)')),
+          ],
+          onChanged: (v) { if (v != null) { setState(() => sampleRate = v); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
         _StyledDropdown<String>(
