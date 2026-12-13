@@ -189,7 +189,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String fontsDir = '';
   int fontsCount = 0;
   String _preparedSubsInput = '';
-  String _preparedSubsDir = '';
   Future<void>? _prepareSubsFuture;
   int subMode = 2;
   List<String> audioTracks = [];
@@ -550,7 +549,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             }
             if (hasVideo) {
               _preparedSubsInput = '';
-              _preparedSubsDir = '';
               _prepareSubsFuture = _preExtractMkvFontsOnly(binPath, path);
             }
           } catch (_) {}
@@ -658,7 +656,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       );
       await _writeFontconfigFile(fontsDir, extraAttachDir: prepDir.path);
       _preparedSubsInput = mediaPath;
-      _preparedSubsDir = prepDir.path;
     } catch (_) {}
   }
 
