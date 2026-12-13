@@ -188,8 +188,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String subPath = '';
   String fontsDir = '';
   int fontsCount = 0;
-  String _preparedSubsInput = '';
-  Future<void>? _prepareSubsFuture;
   int subMode = 2;
   List<String> audioTracks = [];
   Set<int> selectedAudioTracks = {};
@@ -638,22 +636,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       return errLines.length > 10 ? errLines.sublist(errLines.length - 10).join('\n') : errLines.join('\n');
     }
     return lines.length > 12 ? lines.sublist(lines.length - 12).join('\n') : lines.join('\n');
-  }
-
-  Future<void> _preExtractMkvFontsOnly(String binPath, String mediaPath) async {
-    try {
-      final tmp = await getTemporaryDirectory();
-      final prepDir = Directory('${tmp.path}/mkv_fonts_${DateTime.now().millisecondsSinceEpoch}');
-      await prepDir.create(recursive: true);
-      await Process.run(
-        binPath,
-        ['-y', '-dump_attachment:t', '', '-i', mediaPath],
-        workingDirectory: prepDir.path,
-        environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
-      );
-      await _writeFontconfigFile(fontsDir, extraAttachDir: prepDir.path);
-      _preparedSubsInput = mediaPath;
-    } catch (_) {}
   }
 
   int _countFontsInDir(String path) {
