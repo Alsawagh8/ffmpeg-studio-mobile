@@ -1064,7 +1064,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     setState(() {
       if (f == 'webm') {
         final vcL = videoCodec.toLowerCase();
-        if (!(vcL.contains('vp8') || vcL.contains('vp9') || vcL.contains('av1'))) videoCodec = 'libvpx-vp9';
+        if (!(vcL.contains('vp8') || vcL.contains('vp9') || vcL.contains('av1'))) {
+          videoCodec = 'libsvtav1';
+          preset = '6';
+        }
         final acL = audioCodec.toLowerCase();
         if (!['libopus', 'opus', 'libvorbis', 'vorbis', 'none'].contains(acL)) audioCodec = 'libopus';
       } else if (f == 'gif') {
@@ -1143,8 +1146,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    warnings.join('
-'),
+                    warnings.join('\\n'),
                     style: const TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w500),
                   ),
                 ),
