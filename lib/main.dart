@@ -844,7 +844,14 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Widget _buildGeneralTab() {
-    const formats = ['mkv', 'mp4', 'webm', 'mov', 'avi', 'mp3', 'm4a', 'flac', 'wav', 'opus', 'gif', 'webp'];
+    final formatItems = <DropdownMenuItem<String>>[
+      DropdownMenuItem<String>(value: '_hdr_v', enabled: false, child: Text(ar ? '── 🎬 صيغ الفيديو ──' : '── 🎬 Video Formats ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
+      ...['mkv', 'mp4', 'webm', 'mov', 'avi'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
+      DropdownMenuItem<String>(value: '_hdr_a', enabled: false, child: Text(ar ? '── 🎵 صيغ الصوت ──' : '── 🎵 Audio Formats ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
+      ...['m4a', 'opus', 'mp3', 'flac', 'wav'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
+      DropdownMenuItem<String>(value: '_hdr_i', enabled: false, child: Text(ar ? '── 🎞️ صور متحركة ──' : '── 🎞️ Animated ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
+      ...['gif', 'webp'].map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))),
+    ];
     final cleanFileName = inputPath.isEmpty ? '' : inputPath.split('/').last;
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -873,7 +880,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         _StyledDropdown<String>(
           value: format,
           decoration: InputDecoration(labelText: ar ? 'صيغة الإخراج (Format)' : 'Output Format'),
-          items: formats.map((f) => DropdownMenuItem(value: f, child: Text(f.toUpperCase()))).toList(),
+          items: formatItems,
           onChanged: (v) {
             if (v != null) {
               setState(() => format = v);
@@ -925,7 +932,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final codecs = availableVideoCodecs;
     final isDecomp = decompCodec.isNotEmpty;
     final vcLow = (isDecomp ? decompCodec : videoCodec).toLowerCase();
-    final allowCrf = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
+    final isHwCodec = !isDecomp && vcLow.contains('mediacodec');
+    final allowCrf = !isDecomp && !isHwCodec && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
     final allowBitrate = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
     final allowHighChroma = !isDecomp && !vcLow.contains('svtav1') && !vcLow.contains('mediacodec');
     final allow10Bit = !isDecomp && !vcLow.contains('h264_mediacodec') && !vcLow.contains('av1_mediacodec');
@@ -943,16 +951,27 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       MapEntry('32', ar ? '32 - حجم صغير' : '32 - Small Size'),
       MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
     ];
-    final brItems = <MapEntry<String, String>>[
-      MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
-      const MapEntry('2000k', '2 Mbps (2000k)'),
-      const MapEntry('4000k', '4 Mbps (4000k)'),
-      const MapEntry('6000k', '6 Mbps (6000k)'),
-      const MapEntry('8000k', '8 Mbps (8000k - HD)'),
-      const MapEntry('12000k', '12 Mbps (12000k - FullHD)'),
-      const MapEntry('20000k', '20 Mbps (20000k - 4K)'),
-      MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
-    ];
+    final brItems = isHwCodec
+        ? <MapEntry<String, String>>[
+            MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+            MapEntry('1000k', ar ? '1000k — دقة منخفضة (480p)' : '1000k — Low Quality (480p)'),
+            MapEntry('2000k', ar ? '2000k — دقة متوسطة (720p)' : '2000k — Medium Quality (720p)'),
+            MapEntry('3500k', ar ? '3500k — دقة جيدة / عالية (720p/1080p)' : '3500k — Good / High Quality'),
+            MapEntry('5000k', ar ? '5000k — جودة ممتازة (1080p)' : '5000k — Excellent Quality (1080p)'),
+            MapEntry('8000k', ar ? '8000k — جودة فائقة (1080p/4K)' : '8000k — Ultra Quality (1080p/4K)'),
+            MapEntry('12000k', ar ? '12000k — جودة أرشيفية (4K)' : '12000k — Archival Quality (4K)'),
+            MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
+          ]
+        : <MapEntry<String, String>>[
+            MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+            const MapEntry('2000k', '2 Mbps (2000k)'),
+            const MapEntry('4000k', '4 Mbps (4000k)'),
+            const MapEntry('6000k', '6 Mbps (6000k)'),
+            const MapEntry('8000k', '8 Mbps (8000k - HD)'),
+            const MapEntry('12000k', '12 Mbps (12000k - FullHD)'),
+            const MapEntry('20000k', '20 Mbps (20000k - 4K)'),
+            MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
+          ];
     final pOpts = _presetOptionsForCodec(videoCodec);
     final hasPresets = pOpts.length > 1;
     if (!pOpts.contains(preset)) preset = '';
@@ -982,31 +1001,33 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           },
           ),
         ),
-        const SizedBox(height: 12),
-        Opacity(
-          opacity: allowCrf ? 1.0 : 0.45,
-          child: _StyledDropdown<String>(
-            value: allowCrf ? crfPreset : '',
-          decoration: InputDecoration(
-            labelText: allowCrf ? (ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor') : (ar ? 'معامل الجودة (غير متاح لهذا الترميز)' : 'Quality (N/A)'),
+        if (!isHwCodec) ...[
+          const SizedBox(height: 12),
+          Opacity(
+            opacity: allowCrf ? 1.0 : 0.45,
+            child: _StyledDropdown<String>(
+              value: allowCrf ? crfPreset : '',
+              decoration: InputDecoration(
+                labelText: allowCrf ? (ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor') : (ar ? 'معامل الجودة (غير متاح لهذا الترميز)' : 'Quality (N/A)'),
+              ),
+              items: qItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+              onChanged: allowCrf ? (v) {
+                if (v != null) {
+                  setState(() { crfPreset = v; customCrf = v == 'custom'; if (!customCrf) crf = v; });
+                  _refreshCommand();
+                }
+              } : null,
+            ),
           ),
-          items: qItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-          onChanged: allowCrf ? (v) {
-            if (v != null) {
-              setState(() { crfPreset = v; customCrf = v == 'custom'; if (!customCrf) crf = v; });
-              _refreshCommand();
-            }
-          } : null,
-          ),
-        ),
-        if (allowCrf && customCrf) ...[
-          const SizedBox(height: 8),
-          TextFormField(
-            initialValue: crf,
-            decoration: InputDecoration(labelText: ar ? 'أدخل رقم الجودة المخصص' : 'Custom Quality Value'),
-            keyboardType: TextInputType.number,
-            onChanged: (v) { crf = v; _refreshCommand(); },
-          ),
+          if (allowCrf && customCrf) ...[
+            const SizedBox(height: 8),
+            TextFormField(
+              initialValue: crf,
+              decoration: InputDecoration(labelText: ar ? 'أدخل رقم الجودة المخصص' : 'Custom Quality Value'),
+              keyboardType: TextInputType.number,
+              onChanged: (v) { crf = v; _refreshCommand(); },
+            ),
+          ],
         ],
         const SizedBox(height: 12),
         Opacity(
