@@ -2087,14 +2087,27 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                 onPressed: () async {
                   final dirPath = await FilePicker.platform.getDirectoryPath();
                   if (dirPath != null) {
-                    final dir = Directory(dirPath);
-                    final imgs = dir
-                        .listSync()
-                        .whereType<File>()
-                        .map((f) => f.path)
-                        .where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)\$', caseSensitive: false).hasMatch(p))
-                        .toList()
-                      ..sort();
+                    List<String> imgs = [];
+                    if (Platform.isAndroid && dirPath.startsWith('content://')) {
+                      try {
+                        const ch = MethodChannel('ffmpeg_studio/native');
+                        final list = await ch.invokeListMethod<String>('listSafDir', {'uri': dirPath});
+                        if (list != null) {
+                          imgs = list.where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)\$', caseSensitive: false).hasMatch(p)).toList()..sort();
+                        }
+                      } catch (_) {}
+                    } else {
+                      final dir = Directory(dirPath);
+                      if (await dir.exists()) {
+                        imgs = dir
+                            .listSync()
+                            .whereType<File>()
+                            .map((f) => f.path)
+                            .where((p) => RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)\$', caseSensitive: false).hasMatch(p))
+                            .toList()
+                          ..sort();
+                      }
+                    }
                     if (imgs.isNotEmpty) {
                       setState(() => mergeImgPaths = imgs);
                       await _prepareMergeImagesCommand();
