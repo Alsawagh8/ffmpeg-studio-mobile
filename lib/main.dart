@@ -901,6 +901,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
     String curFps = '', curSpeed = '';
     double targetRatio = 0.0, displayRatio = 0.0, estSpeedRatio = 0.0;
+    int targetFrame = 0, displayFrame = 0;
     bool finished = false, hasRealStats = false;
     final startMs = DateTime.now().millisecondsSinceEpoch;
 
@@ -930,11 +931,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           final cf = int.tryParse(frmM.last.group(1)!) ?? 0;
           if (cf > 0 && extractTotalFrames > 0) {
             hasRealStats = true;
+            targetFrame = cf;
+            if (displayFrame == 0) displayFrame = cf;
             targetRatio = (cf / extractTotalFrames).clamp(0.0, 0.999);
-            displayRatio = targetRatio;
-            if (mounted && !_cancelRequested && myGen == _runGen) {
-              setState(() { progress = displayRatio; statusText = ar ? '$cf / $extractTotalFrames فريم' : '$cf / $extractTotalFrames frames'; });
-            }
             return;
           }
         }
@@ -968,6 +967,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         await Future.delayed(const Duration(milliseconds: 300));
         if (finished || !mounted || _cancelRequested || myGen != _runGen) break;
         if (hasRealStats) {
+          if (cmd.contains('_frames/frame_') && extractTotalFrames > 0) {
+            if (displayFrame < targetFrame) {
+              final step = ((targetFrame - displayFrame) * 0.35).ceil().clamp(1, targetFrame - displayFrame);
+              displayFrame += step;
+            }
+            displayRatio = (displayFrame / extractTotalFrames).clamp(0.0, 0.999);
+            if (displayFrame > 0 && mounted && !_cancelRequested && myGen == _runGen) {
+              setState(() { progress = displayRatio; statusText = '$displayFrame / $extractTotalFrames'; });
+            }
+            continue;
+          }
           if (displayRatio < targetRatio) displayRatio += ((targetRatio - displayRatio) * 0.22).clamp(0.0005, 0.015);
           else if (estSpeedRatio > 0 && displayRatio < (targetRatio + 0.06).clamp(0.0, 0.99)) displayRatio = (displayRatio + estSpeedRatio * 0.3).clamp(0.0, 0.99);
         }
@@ -2311,7 +2321,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                     fit: BoxFit.scaleDown,
                     child: Directionality(
                       textDirection: (statusText.contains('%') || statusText.contains('/')) ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
-                      child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold)),
+                      child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold, fontFeatures: [FontFeature.tabularFigures()])),
                     ),
                   ),
                 ),
