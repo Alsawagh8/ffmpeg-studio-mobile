@@ -188,6 +188,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String subPath = '';
   String fontsDir = '';
   int fontsCount = 0;
+  String _lastMediaBrowseDir = '/storage/emulated/0';
   String _prepInput = '';
   String _prepDir = '';
   Future<void>? _prepFuture;
@@ -487,10 +488,115 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     });
   }
 
+  Future<String?> _pickDirectMediaFile() async {
+    if (!Platform.isAndroid) return null;
+    try {
+      const ch = MethodChannel('ffmpeg_studio/native');
+      final ok = await ch.invokeMethod<bool>('checkAllFilesAccess') ?? false;
+      if (!ok || !mounted) return null;
+      String cur = Directory(_lastMediaBrowseDir).existsSync() ? _lastMediaBrowseDir : '/storage/emulated/0';
+      return await showDialog<String>(
+        context: context,
+        builder: (ctx) => StatefulBuilder(
+          builder: (ctx, setSt) {
+            final dirs = <Directory>[];
+            final files = <File>[];
+            try {
+              for (final e in Directory(cur).listSync(followLinks: false)) {
+                final name = e.path.split('/').last;
+                if (name.startsWith('.')) continue;
+                if (e is Directory) dirs.add(e);
+                else if (e is File) files.add(e);
+              }
+              dirs.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+              files.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+            } catch (_) {}
+            String fmtSz(int b) => b >= 1073741824 ? '${(b / 1073741824).toStringAsFixed(2)} GB' : '${(b / 1048576).toStringAsFixed(1)} MB';
+            return AlertDialog(
+              title: Row(
+                children: [
+                  Expanded(child: Text(ar ? 'اختر الملف مباشرة (بدون نسخ)' : 'Direct File Picker (Zero-Copy)', style: const TextStyle(fontSize: 16))),
+                  IconButton(
+                    tooltip: ar ? 'منتقي النظام' : 'System Picker',
+                    icon: const Icon(Icons.open_in_new, size: 20),
+                    onPressed: () => Navigator.pop(ctx, '__SYS_PICKER__'),
+                  ),
+                ],
+              ),
+              content: SizedBox(
+                width: double.maxFinite,
+                height: 410,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                      decoration: BoxDecoration(color: Colors.blueGrey.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                      child: Directionality(textDirection: TextDirection.ltr, child: Text(cur, style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                    ),
+                    const SizedBox(height: 6),
+                    if (cur != '/storage/emulated/0' && cur != '/')
+                      ListTile(
+                        dense: true,
+                        leading: const Icon(Icons.arrow_upward),
+                        title: Text(ar ? 'المجلد السابق (..)' : 'Parent Folder (..)'),
+                        onTap: () => setSt(() => cur = Directory(cur).parent.path),
+                      ),
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: dirs.length + files.length,
+                        itemBuilder: (_, i) {
+                          if (i < dirs.length) {
+                            final d = dirs[i];
+                            return ListTile(
+                              dense: true,
+                              leading: const Icon(Icons.folder, color: Colors.amber),
+                              title: Directionality(textDirection: TextDirection.ltr, child: Text(d.path.split('/').last, maxLines: 1, overflow: TextOverflow.ellipsis)),
+                              onTap: () => setSt(() => cur = d.path),
+                            );
+                          }
+                          final f = files[i - dirs.length];
+                          final fn = f.path.split('/').last;
+                          final low = fn.toLowerCase();
+                          final isAudio = low.endsWith('.mp3') || low.endsWith('.aac') || low.endsWith('.flac') || low.endsWith('.wav') || low.endsWith('.ogg') || low.endsWith('.opus') || low.endsWith('.m4a') || low.endsWith('.mka');
+                          int sz = 0;
+                          try { sz = f.lengthSync(); } catch (_) {}
+                          return ListTile(
+                            dense: true,
+                            leading: Icon(isAudio ? Icons.audiotrack : Icons.movie_outlined, color: isAudio ? Colors.purple : Colors.teal),
+                            title: Directionality(textDirection: TextDirection.ltr, child: Text(fn, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13))),
+                            subtitle: Directionality(textDirection: TextDirection.ltr, child: Text(fmtSz(sz), style: const TextStyle(fontSize: 11))),
+                            onTap: () {
+                              _lastMediaBrowseDir = cur;
+                              Navigator.pop(ctx, f.path);
+                            },
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إلغاء' : 'Cancel')),
+              ],
+            );
+          },
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> _pickInputFile() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
-    if (res != null && res.files.single.path != null) {
-      final path = res.files.single.path!;
+    String? pickedPath = await _pickDirectMediaFile();
+    if (pickedPath == null || pickedPath == '__SYS_PICKER__') {
+      final res = await FilePicker.platform.pickFiles(type: FileType.any);
+      if (res != null && res.files.single.path != null) pickedPath = res.files.single.path!;
+    }
+    if (pickedPath != null && pickedPath.isNotEmpty) {
+      final path = pickedPath;
       setState(() {
         inputPath = path;
         thumbPath = '';

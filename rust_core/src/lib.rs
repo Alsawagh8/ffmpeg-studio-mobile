@@ -151,7 +151,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         args.extend(["-to".into(), req.trim_end.trim().to_string()]);
     }
 
-    args.extend(["-probesize".into(), "50M".into(), "-analyzeduration".into(), "50M".into(), "-i".into(), req.input_path.clone()]);
+    args.extend(["-probesize".into(), "5M".into(), "-analyzeduration".into(), "5M".into(), "-i".into(), req.input_path.clone()]);
 
     if sm == 2 && !sp.is_empty() {
         if !req.sub_delay.trim().is_empty() {
