@@ -400,12 +400,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   List<String> _computeHardwareWarnings() {
     final w = <String>[];
     final vc = videoCodec.toLowerCase();
-    if (vc.contains('svtav1') || vc.contains('mediacodec')) {
-      if (chroma != '420') chroma = '420';
-    }
-    if (vc.contains('h264_mediacodec') || vc.contains('av1_mediacodec')) {
-      if (bitDepth == '10') bitDepth = '8';
-    }
+    final only420 = vc.contains('svtav1') || vc.contains('mediacodec') || vc.contains('(vp8)') || vc == 'libvpx' || vc == 'mpeg4' || vc == 'mpeg2video' || vc == 'wmv2' || vc == 'gif' || vc == 'libwebp' || vc == 'apng';
+    final only8Bit = vc.contains('h264_mediacodec') || vc.contains('av1_mediacodec') || vc.contains('(vp8)') || vc == 'libvpx' || vc == 'mpeg4' || vc == 'mpeg2video' || vc == 'wmv2' || vc == 'gif' || vc == 'libwebp' || vc == 'apng';
+    if (only420 && chroma != '420') chroma = '420';
+    if (only8Bit && bitDepth == '10') bitDepth = '8';
     if (vc.startsWith('prores')) {
       bitDepth = '10';
       chroma = vc.contains('4444') ? '444' : '422';
@@ -1206,10 +1204,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final isDecomp = decompCodec.isNotEmpty;
     final vcLow = (isDecomp ? decompCodec : videoCodec).toLowerCase();
     final isHwCodec = !isDecomp && vcLow.contains('mediacodec');
-    final allowCrf = !isDecomp && !isHwCodec && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
-    final allowBitrate = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none');
-    final allowHighChroma = !isDecomp && !vcLow.contains('svtav1') && !vcLow.contains('mediacodec');
-    final allow10Bit = !isDecomp && !vcLow.contains('h264_mediacodec') && !vcLow.contains('av1_mediacodec');
+    final isAnimOrRaw = vcLow == 'gif' || vcLow == 'libwebp' || vcLow == 'apng' || vcLow.startsWith('ffv1');
+    final isLegacyOnly8 = vcLow.contains('(vp8)') || vcLow == 'libvpx' || vcLow == 'mpeg4' || vcLow == 'mpeg2video' || vcLow == 'wmv2' || vcLow == 'gif' || vcLow == 'libwebp' || vcLow == 'apng';
+    final allowCrf = !isDecomp && !isHwCodec && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none') && !isAnimOrRaw;
+    final allowBitrate = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none') && !isAnimOrRaw;
+    final allowHighChroma = !isDecomp && !vcLow.contains('svtav1') && !vcLow.contains('mediacodec') && !isLegacyOnly8;
+    final allow10Bit = !isDecomp && !vcLow.contains('h264_mediacodec') && !vcLow.contains('av1_mediacodec') && !isLegacyOnly8;
 
     final qItems = <MapEntry<String, String>>[
       MapEntry('', ar ? 'افتراضي (Default)' : 'Default'),
