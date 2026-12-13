@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: android/app/src/main/jniLibs/arm64-v8a
-          key: ffmpeg-master-libass-harfbuzz-fribidi-arm64-v2
+          key: ffmpeg-master-libass-fontconfig-arm64-v3
 
       - name: Build Latest FFmpeg Default Full Engine for Android ARM64
         if: steps.cache-ffmpeg-unified.outputs.cache-hit != 'true'
@@ -142,8 +142,16 @@ jobs:
           PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" meson setup harfbuzz/build harfbuzz --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Dfreetype=enabled -Dglib=disabled -Dgobject=disabled -Dcairo=disabled -Dicu=disabled -Dtests=disabled -Ddocs=disabled
           ninja -C harfbuzz/build install
 
+          gh repo clone libexpat/libexpat libexpat -- --depth 1 --branch R_2_6_4
+          cmake -S libexpat/expat -B libexpat/build -G Ninja -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API -DCMAKE_INSTALL_PREFIX=$PREFIX -DBUILD_SHARED_LIBS=OFF -DEXPAT_BUILD_TOOLS=OFF -DEXPAT_BUILD_EXAMPLES=OFF -DEXPAT_BUILD_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
+          ninja -C libexpat/build install
+
+          gh repo clone fontconfig/fontconfig fontconfig -- --depth 1 --branch 2.15.0
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" meson setup fontconfig/build fontconfig --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Ddoc=disabled -Dtests=disabled -Dtools=disabled -Dcache-build=disabled -Ddefault-fonts-dirs='["/system/fonts"]'
+          ninja -C fontconfig/build install
+
           gh repo clone libass/libass libass -- --depth 1 --branch 0.17.3
-          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" meson setup libass/build libass --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Dasm=disabled -Dfontconfig=disabled -Ddirectwrite=disabled -Dcoretext=disabled -Drequire-system-font-provider=false
+          PKG_CONFIG_PATH="$PREFIX/lib/pkgconfig" meson setup libass/build libass --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Dasm=disabled -Dfontconfig=enabled -Ddirectwrite=disabled -Dcoretext=disabled
           ninja -C libass/build install
 
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch master

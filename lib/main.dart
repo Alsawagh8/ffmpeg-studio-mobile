@@ -638,23 +638,34 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   Future<void> _loadSavedFontsDir() async {
     try {
-      final dir = await getTemporaryDirectory();
+      final dir = await getApplicationSupportDirectory();
       final f = File('${dir.path}/saved_fonts_dir.txt');
       if (await f.exists()) {
         final saved = (await f.readAsString()).trim();
         if (saved.isNotEmpty && await Directory(saved).exists() && mounted) {
           setState(() => fontsDir = saved);
+          await _writeFontconfigFile(saved);
           _refreshCommand();
         }
       }
     } catch (_) {}
   }
 
+  Future<void> _writeFontconfigFile(String customDir) async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final fc = File('${dir.path}/fonts.conf');
+      final extra = customDir.isNotEmpty ? '  <dir>$customDir</dir>\n' : '';
+      await fc.writeAsString('<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <dir>/system/fonts</dir>\n$extra  <cachedir>${dir.path}/fc_cache</cachedir>\n</fontconfig>\n');
+    } catch (_) {}
+  }
+
   Future<void> _saveFontsDir(String path) async {
     try {
-      final dir = await getTemporaryDirectory();
+      final dir = await getApplicationSupportDirectory();
       final f = File('${dir.path}/saved_fonts_dir.txt');
       await f.writeAsString(path);
+      await _writeFontconfigFile(path);
     } catch (_) {}
   }
 
@@ -714,7 +725,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final runArgs = baseArgs.isNotEmpty && baseArgs.first == '-y'
         ? ['-y', '-stats_period', '0.5', '-progress', 'pipe:1', ...baseArgs.sublist(1)]
         : ['-stats_period', '0.5', '-progress', 'pipe:1', ...baseArgs];
-    final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+    final supDir = await getApplicationSupportDirectory();
+    final fcFile = File('${supDir.path}/fonts.conf');
+    if (!await fcFile.exists()) await _writeFontconfigFile(fontsDir);
+    final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path, 'FONTCONFIG_FILE': fcFile.path});
     _activeProcess = proc;
 
     String curFps = '', curSpeed = '';
