@@ -188,6 +188,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String subPath = '';
   String fontsDir = '';
   int fontsCount = 0;
+  String _preparedSubsInput = '';
+  String _preparedSubsDir = '';
+  Future<void>? _prepareSubsFuture;
   int subMode = 2;
   List<String> audioTracks = [];
   Set<int> selectedAudioTracks = {};
@@ -545,6 +548,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               await Process.run(binPath, ['-y', '-ss', seekSec, '-i', path, '-frames:v', '1', '-q:v', '4', outThumb], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
               if (await File(outThumb).exists() && mounted) setState(() => thumbPath = outThumb);
             }
+            if (foundSubs.isNotEmpty) {
+              _preparedSubsInput = '';
+              _preparedSubsDir = '';
+              _prepareSubsFuture = _preExtractEmbeddedSubsAndFonts(binPath, path, foundSubs.length);
+            }
           } catch (_) {}
         })();
       }
@@ -635,6 +643,27 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       return errLines.length > 10 ? errLines.sublist(errLines.length - 10).join('\n') : errLines.join('\n');
     }
     return lines.length > 12 ? lines.sublist(lines.length - 12).join('\n') : lines.join('\n');
+  }
+
+  Future<void> _preExtractEmbeddedSubsAndFonts(String binPath, String mediaPath, int subCount) async {
+    try {
+      final tmp = await getTemporaryDirectory();
+      final prepDir = Directory('${tmp.path}/prep_${DateTime.now().millisecondsSinceEpoch}');
+      await prepDir.create(recursive: true);
+      final mapArgs = <String>[];
+      for (int i = 0; i < subCount; i++) {
+        mapArgs.addAll(['-map', '0:s:$i', '${prepDir.path}/sub_$i.ass']);
+      }
+      await Process.run(
+        binPath,
+        ['-y', '-dump_attachment:t', '', '-i', mediaPath, ...mapArgs],
+        workingDirectory: prepDir.path,
+        environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
+      );
+      await _writeFontconfigFile(fontsDir, extraAttachDir: prepDir.path);
+      _preparedSubsInput = mediaPath;
+      _preparedSubsDir = prepDir.path;
+    } catch (_) {}
   }
 
   int _countFontsInDir(String path) {
@@ -829,15 +858,15 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final embMatch = RegExp(r'__EMB_SUB_(\d+)__').firstMatch(cmd);
     if (embMatch != null && inputPath.isNotEmpty) {
       final si = embMatch.group(1)!;
-      final tmp = await getTemporaryDirectory();
-      final extSub = '${tmp.path}/burn_sub_${DateTime.now().millisecondsSinceEpoch}.ass';
-      final attDir = Directory('${tmp.path}/mkv_fonts_${DateTime.now().millisecondsSinceEpoch}');
-      await attDir.create(recursive: true);
-      await Process.run(binPath, ['-y', '-dump_attachment:t', '', '-i', inputPath], workingDirectory: attDir.path, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
-      await _writeFontconfigFile(fontsDir, extraAttachDir: attDir.path);
-      await Process.run(binPath, ['-y', '-i', inputPath, '-map', '0:s:$si', extSub], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
-      if (await File(extSub).exists()) {
-        final escPath = extSub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
+      if (_preparedSubsInput != inputPath && _prepareSubsFuture != null) {
+        await _prepareSubsFuture;
+      }
+      if (_preparedSubsInput != inputPath) {
+        await _preExtractEmbeddedSubsAndFonts(binPath, inputPath, subTracks.length);
+      }
+      final readySub = '$_preparedSubsDir/sub_$si.ass';
+      if (await File(readySub).exists()) {
+        final escPath = readySub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
         cmd = cmd.replaceAll('__EMB_SUB_${si}__', escPath);
       } else {
         final escIn = inputPath.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
