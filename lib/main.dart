@@ -188,6 +188,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String subPath = '';
   String fontsDir = '';
   int fontsCount = 0;
+  String _prepInput = '';
+  String _prepDir = '';
+  Future<void>? _prepFuture;
   int subMode = 2;
   List<String> audioTracks = [];
   Set<int> selectedAudioTracks = {};
@@ -491,6 +494,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       setState(() {
         inputPath = path;
         thumbPath = '';
+        _prepInput = '';
+        _prepDir = '';
           isRunning = false;
         progress = 0.0;
         statusText = '';
@@ -503,7 +508,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       if (binPath != null) {
         (() async {
           try {
-            final res = await Process.run(binPath, ['-hide_banner', '-probesize', '50M', '-analyzeduration', '50M', '-i', path], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+            final res = await Process.run(binPath, ['-hide_banner', '-probesize', '5M', '-analyzeduration', '5M', '-i', path], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
             final pOut = '${res.stdout}\n${res.stderr}';
             final bool hasVideo = pOut.contains('Video:');
             double dur = 0.0;
@@ -636,6 +641,32 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       return errLines.length > 10 ? errLines.sublist(errLines.length - 10).join('\n') : errLines.join('\n');
     }
     return lines.length > 12 ? lines.sublist(lines.length - 12).join('\n') : lines.join('\n');
+  }
+
+  void _triggerSubAndFontsPrepare() {
+    if (subMode != 1 || inputPath.isEmpty || _prepInput == inputPath) return;
+    _prepInput = inputPath;
+    _prepFuture = () async {
+      try {
+        final binPath = await _findEmbeddedFfmpegBin();
+        if (binPath == null) return;
+        final tmp = await getTemporaryDirectory();
+        final dir = Directory('${tmp.path}/subprep_${DateTime.now().millisecondsSinceEpoch}');
+        await dir.create(recursive: true);
+        final mapArgs = <String>[];
+        for (int i = 0; i < subTracks.length; i++) {
+          mapArgs.addAll(['-map', '0:s:$i', '${dir.path}/sub_$i.ass']);
+        }
+        await Process.run(
+          binPath,
+          ['-y', '-probesize', '5M', '-analyzeduration', '5M', '-dump_attachment:t', '', '-i', inputPath, ...mapArgs],
+          workingDirectory: dir.path,
+          environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
+        );
+        await _writeFontconfigFile(fontsDir, extraAttachDir: dir.path);
+        _prepDir = dir.path;
+      } catch (_) {}
+    }();
   }
 
   int _countFontsInDir(String path) {
@@ -830,17 +861,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     final embMatch = RegExp(r'__EMB_SUB_(\d+)__').firstMatch(cmd);
     if (embMatch != null && inputPath.isNotEmpty) {
       final si = embMatch.group(1)!;
-      final tmp = await getTemporaryDirectory();
-      final prepDir = Directory('${tmp.path}/burn_${DateTime.now().millisecondsSinceEpoch}');
-      await prepDir.create(recursive: true);
-      final readySub = '${prepDir.path}/sub.ass';
-      await Process.run(
-        binPath,
-        ['-y', '-dump_attachment:t', '', '-i', inputPath, '-map', '0:s:$si', readySub],
-        workingDirectory: prepDir.path,
-        environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
-      );
-      await _writeFontconfigFile(fontsDir, extraAttachDir: prepDir.path);
+      if (_prepInput != inputPath) _triggerSubAndFontsPrepare();
+      if (_prepFuture != null) await _prepFuture;
+      final readySub = '$_prepDir/sub_$si.ass';
       if (await File(readySub).exists()) {
         final escPath = readySub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
         cmd = cmd.replaceAll('__EMB_SUB_${si}__', escPath);
@@ -1533,11 +1556,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             DropdownMenuItem(value: 1, child: Text(ar ? 'حرق الترجمة (Hardsub)' : 'Burn-in (Hardsub)')),
             DropdownMenuItem(value: 0, child: Text(ar ? 'بدون ترجمة خارجية' : 'No external subtitle')),
           ],
-          onChanged: (v) { if (v != null) { setState(() => subMode = v); _refreshCommand(); } },
+          onChanged: (v) { if (v != null) { setState(() => subMode = v); if (v == 1 && selectedSubTracks.isNotEmpty) _triggerSubAndFontsPrepare(); _refreshCommand(); } },
         ),
         const SizedBox(height: 12),
         Row(children: [
-          Expanded(child: FilledButton.tonal(onPressed: () { setState(() { embeddedSubMode = 'all'; selectedSubTracks = Set<int>.from(List.generate(subTracks.length, (i) => i)); }); _refreshCommand(); }, child: Text(ar ? 'كل التراكات' : 'All Tracks', style: const TextStyle(fontSize: 12)))),
+          Expanded(child: FilledButton.tonal(onPressed: () { setState(() { embeddedSubMode = 'all'; selectedSubTracks = Set<int>.from(List.generate(subTracks.length, (i) => i)); }); if (subMode == 1) _triggerSubAndFontsPrepare(); _refreshCommand(); }, child: Text(ar ? 'كل التراكات' : 'All Tracks', style: const TextStyle(fontSize: 12)))),
           const SizedBox(width: 8),
           Expanded(child: FilledButton.tonal(onPressed: () { setState(() { embeddedSubMode = 'none'; selectedSubTracks = {}; }); _refreshCommand(); }, child: Text(ar ? 'إلغاء الكل' : 'Remove All', style: const TextStyle(fontSize: 12)))),
           const SizedBox(width: 8),
@@ -1601,6 +1624,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                                 sel ? selectedSubTracks.remove(i) : selectedSubTracks.add(i);
                                 embeddedSubMode = selectedSubTracks.isEmpty ? 'default' : 'custom';
                               });
+                              if (subMode == 1 && selectedSubTracks.isNotEmpty) _triggerSubAndFontsPrepare();
                               _refreshCommand();
                             },
                             child: Padding(
