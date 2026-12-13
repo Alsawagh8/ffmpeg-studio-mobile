@@ -872,6 +872,42 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     setState(() { isRunning = true; _cancelRequested = false; progress = 0.0; statusText = '0.0%'; });
     await _setKeepScreenOn(true);
 
+    Future<String> fixArabicSubForBurn(String srcSubPath) async {
+      try {
+        final f = File(srcSubPath);
+        if (!await f.exists()) return srcSubPath;
+        final content = await f.readAsString();
+        if (!RegExp(r'[\u0600-\u06FF]').hasMatch(content)) return srcSubPath;
+        final isAss = srcSubPath.toLowerCase().endsWith('.ass') || srcSubPath.toLowerCase().endsWith('.ssa');
+        String fixLine(String line) {
+          if (!RegExp(r'[\u0600-\u06FF]').hasMatch(line)) return line;
+          final cleaned = line.replaceAll('\u202B', '').replaceAll('\u202C', '').replaceAll('\u200F', '');
+          return '\u202B$cleaned\u200F\u202C';
+        }
+        final outLines = content.split('\n').map((rawLine) {
+          final line = rawLine.replaceAll('\r', '');
+          if (isAss) {
+            if (!line.startsWith('Dialogue:')) return line;
+            final parts = line.split(',');
+            if (parts.length < 10) return line;
+            final txt = parts.sublist(9).join(',');
+            final fixedTxt = txt.split(r'\N').map(fixLine).join(r'\N');
+            return '${parts.sublist(0, 9).join(',')},$fixedTxt';
+          } else {
+            if (line.trim().isEmpty || RegExp(r'^\d+$').hasMatch(line.trim()) || line.contains('-->')) return line;
+            return fixLine(line);
+          }
+        }).join('\n');
+        final tmpDir = await getTemporaryDirectory();
+        final ext = isAss ? 'ass' : 'srt';
+        final outFile = File('${tmpDir.path}/ar_burn_${DateTime.now().millisecondsSinceEpoch}.$ext');
+        await outFile.writeAsString(outLines, flush: true);
+        return outFile.path;
+      } catch (_) {
+        return srcSubPath;
+      }
+    }
+
     final embMatch = RegExp(r'__EMB_SUB_(\d+)__').firstMatch(cmd);
     if (embMatch != null && inputPath.isNotEmpty) {
       final si = embMatch.group(1)!;
@@ -879,11 +915,19 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       if (_prepFuture != null) await _prepFuture;
       final readySub = '$_prepDir/sub_$si.ass';
       if (await File(readySub).exists()) {
-        final escPath = readySub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
+        final fixedSub = await fixArabicSubForBurn(readySub);
+        final escPath = fixedSub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
         cmd = cmd.replaceAll('__EMB_SUB_${si}__', escPath);
       } else {
         final escIn = inputPath.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
         cmd = cmd.replaceAll("'__EMB_SUB_${si}__'", "'$escIn':si=$si");
+      }
+    } else if (subMode == 1 && subPath.isNotEmpty && cmd.contains('subtitles=')) {
+      final fixedExtSub = await fixArabicSubForBurn(subPath);
+      if (fixedExtSub != subPath) {
+        final oldEsc = subPath.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
+        final newEsc = fixedExtSub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
+        cmd = cmd.replaceFirst(oldEsc, newEsc);
       }
     }
 
@@ -1984,6 +2028,47 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
     if (!Platform.isAndroid) {
       await openSystemSafFallback();
+      return;
+    }
+
+    var pPhotos = await Permission.photos.status;
+    var pStorage = await Permission.storage.status;
+    if (!pPhotos.isGranted && !pPhotos.isLimited && !pStorage.isGranted) {
+      final req = await [Permission.photos, Permission.storage].request();
+      pPhotos = req[Permission.photos] ?? pPhotos;
+      pStorage = req[Permission.storage] ?? pStorage;
+    }
+    if (!pPhotos.isGranted && !pPhotos.isLimited && !pStorage.isGranted) {
+      if (!mounted) return;
+      final choice = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          icon: const Icon(Icons.photo_library_outlined, size: 34, color: Colors.teal),
+          title: Text(ar ? 'الوصول إلى ألبومات الصور' : 'Photo Library Access'),
+          content: Text(
+            ar
+                ? 'لعرض مجلدات الصور والفريمات تلقائياً واختيارها بلمسة واحدة، يحتاج التطبيق إلى إذن الوصول للصور.\n\nيمكنك تفعيل الإذن من الإعدادات، أو المتابعة مباشرةً باستخدام منتقي النظام اليدوي.'
+                : 'To automatically display and select your image and frame folders with one tap, the app needs Photos access.\n\nYou can enable it in Settings, or continue directly using the manual system picker.',
+            style: const TextStyle(height: 1.45),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, 'saf'),
+              child: Text(ar ? 'استخدام منتقي النظام' : 'Use System Picker'),
+            ),
+            FilledButton.icon(
+              onPressed: () => Navigator.pop(ctx, 'settings'),
+              icon: const Icon(Icons.settings, size: 18),
+              label: Text(ar ? 'فتح الإعدادات' : 'Open Settings'),
+            ),
+          ],
+        ),
+      );
+      if (choice == 'settings') {
+        await openAppSettings();
+      } else if (choice == 'saf') {
+        await openSystemSafFallback();
+      }
       return;
     }
 
