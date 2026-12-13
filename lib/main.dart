@@ -2085,10 +2085,97 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             Expanded(
               child: FilledButton.icon(
                 onPressed: () async {
-                  final dirPath = await FilePicker.platform.getDirectoryPath();
-                  if (dirPath != null) {
-                    final dir = Directory(dirPath);
-                    final imgs = dir
+                  String? dirPath;
+                  if (Platform.isAndroid) {
+                    const ch = MethodChannel('ffmpeg_studio/native');
+                    final ok = await ch.invokeMethod<bool>('checkAllFilesAccess') ?? false;
+                    if (!ok) {
+                      if (!mounted) return;
+                      final go = await showDialog<bool>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          title: Text(ar ? 'صلاحية الوصول للملفات' : 'All Files Access'),
+                          content: Text(ar
+                              ? 'لقراءة مجلد صور الفريمات مباشرةً، يرجى تفعيل خيار «السماح بالوصول لإدارة جميع الملفات» لمرة واحدة فقط.'
+                              : 'To read your frames folder directly, please enable "Allow access to manage all files" once.'),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'إلغاء' : 'Cancel')),
+                            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ar ? 'فتح الإعدادات' : 'Open Settings')),
+                          ],
+                        ),
+                      );
+                      if (go == true) await ch.invokeMethod('requestAllFilesAccess');
+                      return;
+                    }
+                    if (!mounted) return;
+                    String curPath = Directory('/storage/emulated/0/Download').existsSync() ? '/storage/emulated/0/Download' : '/storage/emulated/0';
+                    dirPath = await showDialog<String>(
+                      context: context,
+                      builder: (ctx) => StatefulBuilder(
+                        builder: (ctx, setSt) {
+                          final subDirs = <Directory>[];
+                          int imgCnt = 0;
+                          try {
+                            for (final e in Directory(curPath).listSync(followLinks: false)) {
+                              if (e is Directory && !e.path.split('/').last.startsWith('.')) {
+                                subDirs.add(e);
+                              } else if (e is File && RegExp(r'\.(jpg|jpeg|png|webp|avif|bmp)\$', caseSensitive: false).hasMatch(e.path)) {
+                                imgCnt++;
+                              }
+                            }
+                            subDirs.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+                          } catch (_) {}
+                          return AlertDialog(
+                            title: Text(ar ? 'اختر مجلد صور الفريمات' : 'Select Frames Folder'),
+                            content: SizedBox(
+                              width: double.maxFinite,
+                              height: 360,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(8),
+                                    decoration: BoxDecoration(color: Colors.amber.withValues(alpha: 0.14), borderRadius: BorderRadius.circular(8)),
+                                    child: Directionality(textDirection: TextDirection.ltr, child: Text('$curPath ($imgCnt images)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold))),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  if (curPath != '/storage/emulated/0' && curPath != '/')
+                                    ListTile(
+                                      dense: true,
+                                      leading: const Icon(Icons.arrow_upward),
+                                      title: Text(ar ? 'المجلد السابق (..)' : 'Parent Folder (..)'),
+                                      onTap: () => setSt(() => curPath = Directory(curPath).parent.path),
+                                    ),
+                                  Expanded(
+                                    child: ListView.builder(
+                                      itemCount: subDirs.length,
+                                      itemBuilder: (_, i) {
+                                        final name = subDirs[i].path.split('/').last;
+                                        return ListTile(
+                                          dense: true,
+                                          leading: const Icon(Icons.folder, color: Colors.amber),
+                                          title: Directionality(textDirection: TextDirection.ltr, child: Text(name)),
+                                          onTap: () => setSt(() => curPath = subDirs[i].path),
+                                        );
+                                      },
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            actions: [
+                              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إلغاء' : 'Cancel')),
+                              FilledButton.icon(onPressed: () => Navigator.pop(ctx, curPath), icon: const Icon(Icons.check), label: Text(ar ? 'اختيار هذا المجلد' : 'Select This Folder')),
+                            ],
+                          );
+                        },
+                      ),
+                    );
+                  } else {
+                    dirPath = await FilePicker.platform.getDirectoryPath();
+                  }
+                  if (dirPath != null && dirPath.isNotEmpty) {
+                    final imgs = Directory(dirPath)
                         .listSync()
                         .whereType<File>()
                         .map((f) => f.path)
