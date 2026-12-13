@@ -187,6 +187,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   bool loudnorm = false;
   String subPath = '';
   String fontsDir = '';
+  int fontsCount = 0;
   int subMode = 2;
   List<String> audioTracks = [];
   Set<int> selectedAudioTracks = {};
@@ -636,14 +637,30 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     return lines.length > 12 ? lines.sublist(lines.length - 12).join('\n') : lines.join('\n');
   }
 
+  int _countFontsInDir(String path) {
+    try {
+      final d = Directory(path);
+      if (!d.existsSync()) return 0;
+      int c = 0;
+      for (final ent in d.listSync(recursive: true, followLinks: false)) {
+        if (ent is File) {
+          final low = ent.path.toLowerCase();
+          if (low.endsWith('.ttf') || low.endsWith('.otf') || low.endsWith('.ttc')) c++;
+        }
+      }
+      return c;
+    } catch (_) { return 0; }
+  }
+
   Future<void> _loadSavedFontsDir() async {
     try {
       final dir = await getApplicationSupportDirectory();
       final f = File('${dir.path}/saved_fonts_dir.txt');
       if (await f.exists()) {
         final saved = (await f.readAsString()).trim();
-        if (saved.isNotEmpty && await Directory(saved).exists() && mounted) {
-          setState(() => fontsDir = saved);
+        if (saved.isNotEmpty && mounted) {
+          final cnt = _countFontsInDir(saved);
+          setState(() { fontsDir = saved; fontsCount = cnt; });
           await _writeFontconfigFile(saved);
           _refreshCommand();
         }
@@ -651,12 +668,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     } catch (_) {}
   }
 
-  Future<void> _writeFontconfigFile(String customDir) async {
+  Future<void> _writeFontconfigFile(String customDir, {String extraAttachDir = ''}) async {
     try {
       final dir = await getApplicationSupportDirectory();
       final fc = File('${dir.path}/fonts.conf');
-      final extra = customDir.isNotEmpty ? '  <dir>$customDir</dir>\n' : '';
-      await fc.writeAsString('<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <dir>/system/fonts</dir>\n$extra  <cachedir>${dir.path}/fc_cache</cachedir>\n</fontconfig>\n');
+      final extra1 = customDir.isNotEmpty ? '  <dir>$customDir</dir>\n' : '';
+      final extra2 = extraAttachDir.isNotEmpty ? '  <dir>$extraAttachDir</dir>\n' : '';
+      await fc.writeAsString('<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <dir>/system/fonts</dir>\n$extra1$extra2  <cachedir>${dir.path}/fc_cache</cachedir>\n</fontconfig>\n');
     } catch (_) {}
   }
 
@@ -667,6 +685,110 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       await f.writeAsString(path);
       await _writeFontconfigFile(path);
     } catch (_) {}
+  }
+
+  Future<void> _pickFontsFolderNative() async {
+    if (Platform.isAndroid) {
+      const ch = MethodChannel('ffmpeg_studio/native');
+      final ok = await ch.invokeMethod<bool>('checkAllFilesAccess') ?? false;
+      if (!ok) {
+        if (!mounted) return;
+        final go = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Text(ar ? 'صلاحية الوصول للملفات' : 'All Files Access'),
+            content: Text(ar
+                ? 'لقراءة مجلد خطوطك الدائم (TTF/OTF) مباشرةً دون نسخه كما في مشغلات الفيديو، يرجى تفعيل خيار «السماح بالوصول لإدارة جميع الملفات» لمرة واحدة فقط.'
+                : 'To read your fonts folder directly without copying files, please enable "Allow access to manage all files" once.'),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(ar ? 'إلغاء' : 'Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(ar ? 'فتح الإعدادات' : 'Open Settings')),
+            ],
+          ),
+        );
+        if (go == true) await ch.invokeMethod('requestAllFilesAccess');
+        return;
+      }
+    }
+    if (!mounted) return;
+    String curPath = fontsDir.isNotEmpty && Directory(fontsDir).existsSync() ? fontsDir : '/storage/emulated/0';
+    final picked = await showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSt) {
+          List<Directory> subDirs = [];
+          int localFonts = 0;
+          try {
+            final d = Directory(curPath);
+            for (final e in d.listSync(followLinks: false)) {
+              if (e is Directory && !e.path.split('/').last.startsWith('.')) {
+                subDirs.add(e);
+              } else if (e is File) {
+                final low = e.path.toLowerCase();
+                if (low.endsWith('.ttf') || low.endsWith('.otf') || low.endsWith('.ttc')) localFonts++;
+              }
+            }
+            subDirs.sort((a, b) => a.path.toLowerCase().compareTo(b.path.toLowerCase()));
+          } catch (_) {}
+          return AlertDialog(
+            title: Text(ar ? 'اختر مجلد الخطوط الدائم' : 'Select ASS Fonts Folder'),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: 360,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(color: Colors.teal.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
+                    child: Directionality(
+                      textDirection: TextDirection.ltr,
+                      child: Text('$curPath ($localFonts fonts)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  if (curPath != '/storage/emulated/0' && curPath != '/')
+                    ListTile(
+                      dense: true,
+                      leading: const Icon(Icons.arrow_upward),
+                      title: Text(ar ? 'المجلد السابق (..)' : 'Parent Folder (..)'),
+                      onTap: () => setSt(() => curPath = Directory(curPath).parent.path),
+                    ),
+                  Expanded(
+                    child: ListView.builder(
+                      itemCount: subDirs.length,
+                      itemBuilder: (_, i) {
+                        final name = subDirs[i].path.split('/').last;
+                        return ListTile(
+                          dense: true,
+                          leading: const Icon(Icons.folder, color: Colors.amber),
+                          title: Directionality(textDirection: TextDirection.ltr, child: Text(name)),
+                          onTap: () => setSt(() => curPath = subDirs[i].path),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إلغاء' : 'Cancel')),
+              FilledButton.icon(
+                onPressed: () => Navigator.pop(ctx, curPath),
+                icon: const Icon(Icons.check),
+                label: Text(ar ? 'اختيار هذا المجلد' : 'Select This Folder'),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+    if (picked != null && picked.isNotEmpty) {
+      final cnt = _countFontsInDir(picked);
+      setState(() { fontsDir = picked; fontsCount = cnt; });
+      await _saveFontsDir(picked);
+      _refreshCommand();
+    }
   }
 
   Future<void> _setKeepScreenOn(bool on) async {
@@ -709,6 +831,10 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final si = embMatch.group(1)!;
       final tmp = await getTemporaryDirectory();
       final extSub = '${tmp.path}/burn_sub_${DateTime.now().millisecondsSinceEpoch}.ass';
+      final attDir = Directory('${tmp.path}/mkv_fonts_${DateTime.now().millisecondsSinceEpoch}');
+      await attDir.create(recursive: true);
+      await Process.run(binPath, ['-y', '-dump_attachment:t', '', '-i', inputPath], workingDirectory: attDir.path, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+      await _writeFontconfigFile(fontsDir, extraAttachDir: attDir.path);
       await Process.run(binPath, ['-y', '-i', inputPath, '-map', '0:s:$si', extSub], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
       if (await File(extSub).exists()) {
         final escPath = extSub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
@@ -1393,23 +1519,23 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         ),
         const SizedBox(height: 10),
         OutlinedButton.icon(
-          onPressed: () async {
-            final dir = await FilePicker.platform.getDirectoryPath();
-            if (dir != null && dir.isNotEmpty) {
-              setState(() => fontsDir = dir);
-              await _saveFontsDir(dir);
-              _refreshCommand();
-            }
-          },
+          onPressed: _pickFontsFolderNative,
           icon: const Icon(Icons.font_download_outlined),
           label: Text(
             fontsDir.isEmpty
                 ? (ar ? 'مجلد الخطوط الدائم (ASS Fonts)' : 'Saved ASS Fonts Folder')
-                : '${ar ? "مجلد الخطوط" : "Fonts Folder"}: ${fontsDir.split('/').last}',
+                : '${ar ? "مجلد الخطوط" : "Fonts"}: ${fontsDir.split('/').last} ($fontsCount)',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
         ),
+        if (fontsDir.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Directionality(
+            textDirection: TextDirection.ltr,
+            child: Text(fontsDir, style: const TextStyle(fontSize: 11, color: Colors.teal), maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+        ],
         const SizedBox(height: 12),
         _StyledDropdown<int>(
           value: subMode,
