@@ -11,7 +11,7 @@
   </p>
 
   <p>
-    <a href="https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest"><img src="https://shields.io" alt="Download APK" /></a>
+    <a href="https://github.com"><img src="https://shields.io" alt="Download APK" /></a>
     <img src="https://shields.io" alt="Android ARM64" />
     <a href="LICENSE"><img src="https://shields.io" alt="License GPLv3" /></a>
   </p>
