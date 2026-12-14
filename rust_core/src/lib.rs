@@ -425,7 +425,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         if !args.iter().any(|x| x == "-loop") { args.extend(["-loop".into(), "0".into()]); }
         if fmt_out == "apng" && !args.iter().any(|x| x == "-plays") { args.extend(["-plays".into(), "0".into()]); }
     } else if (fmt_out == "mp4" || fmt_out == "mov") && !req.extra_global_args.contains("movflags") && !req.extra_video_args.contains("movflags") {
-        args.extend(["-movflags".into(), "+frag_keyframe+empty_moov".into()]);
+        args.extend(["-movflags".into(), "+faststart".into()]);
     }
     args.extend(["-max_muxing_queue_size".into(), "8192".into()]);
     args.push(req.output_path.clone());
