@@ -34,60 +34,40 @@ class _StyledDropdown<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return DropdownMenu<T>(
-          width: constraints.maxWidth,
-          initialSelection: value,
-          enabled: onChanged != null,
-          label: Text(labelText ?? decoration?.labelText ?? '', overflow: TextOverflow.ellipsis),
-          menuHeight: 280,
-          requestFocusOnTap: false,
-          inputDecorationTheme: InputDecorationTheme(
-            filled: true,
-            fillColor: isDark ? const Color(0xFF181820) : Colors.grey.shade100,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(14),
-              borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
-            ),
-          ),
-          menuStyle: MenuStyle(
-            shape: WidgetStatePropertyAll(
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            ),
-            elevation: const WidgetStatePropertyAll(6),
-            padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
-            backgroundColor: WidgetStatePropertyAll(
-              isDark ? const Color(0xFF1E1E28) : Colors.white,
-            ),
-          ),
-          dropdownMenuEntries: items.map((item) {
-            String label = '';
-            if (item.child is Text) {
-              label = (item.child as Text).data ?? '';
-            }
-            return DropdownMenuEntry<T>(
-              value: item.value as T,
-              label: label,
-              enabled: item.enabled,
-              style: MenuItemButton.styleFrom(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-              ),
-            );
-          }).toList(),
-          onSelected: onChanged,
-        );
-      },
+    final hasMatch = items.any((item) => item.enabled && item.value == value);
+    final safeValue = hasMatch ? value : null;
+
+    return InputDecorator(
+      decoration: InputDecoration(
+        labelText: labelText ?? decoration?.labelText,
+        filled: true,
+        fillColor: isDark ? const Color(0xFF181820) : Colors.grey.shade100,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
+        ),
+      ),
+      child: DropdownButtonHideUnderline(
+        child: DropdownButton<T>(
+          value: safeValue,
+          isExpanded: true,
+          menuMaxHeight: 300,
+          borderRadius: BorderRadius.circular(16),
+          dropdownColor: isDark ? const Color(0xFF1E1E28) : Colors.white,
+          icon: const Icon(Icons.arrow_drop_down),
+          items: items,
+          onChanged: onChanged,
+        ),
+      ),
     );
   }
 }
@@ -1809,9 +1789,17 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                   ),
                   const SizedBox(height: 12),
                   FilledButton.tonalIcon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.18),
+                      foregroundColor: Theme.of(context).colorScheme.primary,
+                      side: BorderSide(color: Theme.of(context).colorScheme.primary, width: 1.5),
+                    ),
                     onPressed: () { Navigator.pop(ctx); applyExtractAudioPreset('original'); },
                     icon: const Icon(Icons.bolt, size: 18),
-                    label: Text(ar ? 'الترميز الأصلي كما هو (Copy)' : 'Original Codec (Copy)'),
+                    label: Text(
+                      ar ? 'الترميز الأصلي كما هو (Copy)' : 'Original Codec (Copy)',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
                   ),
                   const SizedBox(height: 8),
                   OutlinedButton(onPressed: () { Navigator.pop(ctx); applyExtractAudioPreset('mp3'); }, child: const Text('MP3 (320k)')),
