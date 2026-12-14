@@ -609,7 +609,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'FFmpeg Studio Mobile — v1.0.0',
+                  'FFmpeg Studio Mobile — v1.0.1',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Theme.of(context).colorScheme.primary),
                 ),
                 const SizedBox(height: 8),
@@ -645,7 +645,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               showLicensePage(
                 context: context,
                 applicationName: 'FFmpeg Studio Mobile',
-                applicationVersion: 'v1.0.0',
+                applicationVersion: 'v1.0.1',
                 applicationLegalese: '© 2026 Alsawagh8 — Licensed under GNU GPL v3.0',
               );
             },
@@ -1645,9 +1645,123 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       MapEntry('640k', ar ? '640 kbps (5.1 / 7.1 عالي)' : '640 kbps (5.1 / 7.1 High)'),
       MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
     ];
+    void applyExtractAudioPreset(String mode) {
+      String targetFmt = mode;
+      String targetCodec = 'copy';
+      String targetBr = '';
+      if (mode == 'original') {
+        targetCodec = 'copy';
+        final selIdx = selectedAudioTracks.isNotEmpty ? (selectedAudioTracks.toList()..sort()).first : 0;
+        final trackInfo = (selIdx < audioTracks.length ? audioTracks[selIdx] : '').toLowerCase();
+        if (trackInfo.contains('opus')) {
+          targetFmt = 'opus';
+        } else if (trackInfo.contains('mp3')) {
+          targetFmt = 'mp3';
+        } else if (trackInfo.contains('flac')) {
+          targetFmt = 'flac';
+        } else if (trackInfo.contains('vorbis')) {
+          targetFmt = 'ogg';
+        } else if (trackInfo.contains('aac') || trackInfo.contains('alac')) {
+          targetFmt = 'm4a';
+        } else {
+          targetFmt = 'mka';
+        }
+      } else if (mode == 'mp3') {
+        targetFmt = 'mp3';
+        targetCodec = 'libmp3lame';
+        targetBr = '320k';
+      } else if (mode == 'm4a') {
+        targetFmt = 'm4a';
+        targetCodec = 'aac';
+        targetBr = '192k';
+      } else if (mode == 'flac') {
+        targetFmt = 'flac';
+        targetCodec = 'flac';
+      } else if (mode == 'opus') {
+        targetFmt = 'opus';
+        targetCodec = 'libopus';
+        targetBr = '160k';
+      } else if (mode == 'wav') {
+        targetFmt = 'wav';
+        targetCodec = 'pcm_s16le';
+      }
+      setState(() {
+        videoCodec = 'none';
+        format = targetFmt;
+        audioCodec = targetCodec;
+        audioBitrate = targetBr;
+        subMode = 0;
+        embeddedSubMode = 'none';
+        selectedSubTracks = {};
+      });
+      _refreshCommand();
+    }
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        Card(
+          margin: const EdgeInsets.only(bottom: 14),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(Icons.audiotrack, size: 19, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        ar ? 'استخراج الصوت من الفيديو (تهيئة سريعة)' : 'Extract Audio from Video (Quick Setup)',
+                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  ar
+                      ? 'اختر صيغة الاستخراج ثم اضغط «بدء التحويل» في الأسفل:'
+                      : 'Choose an audio format, then press Start below:',
+                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    FilledButton.tonalIcon(
+                      onPressed: () => applyExtractAudioPreset('original'),
+                      icon: const Icon(Icons.bolt, size: 16),
+                      label: Text(ar ? 'الترميز الأصلي كما هو (Copy)' : 'Original Codec (Copy)', style: const TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => applyExtractAudioPreset('mp3'),
+                      child: const Text('MP3 (320k)', style: TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => applyExtractAudioPreset('m4a'),
+                      child: const Text('M4A (AAC)', style: TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => applyExtractAudioPreset('flac'),
+                      child: const Text('FLAC', style: TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => applyExtractAudioPreset('opus'),
+                      child: const Text('OPUS', style: TextStyle(fontSize: 12)),
+                    ),
+                    OutlinedButton(
+                      onPressed: () => applyExtractAudioPreset('wav'),
+                      child: const Text('WAV', style: TextStyle(fontSize: 12)),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
         _StyledDropdown<String>(
           value: audioCodec,
           decoration: InputDecoration(labelText: ar ? 'ترميز الصوت (-c:a)' : 'Audio Codec'),
