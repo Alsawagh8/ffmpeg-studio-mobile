@@ -596,7 +596,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       if (binPath != null) {
         (() async {
           try {
-            final res = await Process.run(binPath, ['-hide_banner', '-probesize', '5M', '-analyzeduration', '5M', '-i', path], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+            final res = await Process.run(binPath, ['-hide_banner', '-i', path], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
             final pOut = '${res.stdout}\n${res.stderr}';
             final bool hasVideo = pOut.contains('Video:');
             final bool detectedHdr = pOut.toLowerCase().contains('smpte2084') || pOut.toLowerCase().contains('bt2020');
@@ -633,23 +633,6 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               mediaDetails = ['${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}', ...streamLines].join('\n');
             });
             await _refreshCommand();
-            if (foundSubs.isNotEmpty) {
-              (() async {
-                try {
-                  final tmp = await getTemporaryDirectory();
-                  final attDir = Directory('${tmp.path}/att_${DateTime.now().millisecondsSinceEpoch}');
-                  await attDir.create(recursive: true);
-                  await Process.run(
-                    binPath,
-                    ['-y', '-probesize', '1M', '-analyzeduration', '500000', '-dump_attachment:t', '', '-i', path, '-t', '0', '-vn', '-an', '-sn', '-f', 'null', '-'],
-                    workingDirectory: attDir.path,
-                    environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
-                  );
-                  await _writeFontconfigFile(fontsDir, extraAttachDir: attDir.path);
-                  _prepDir = attDir.path;
-                } catch (_) {}
-              })();
-            }
             if (hasVideo) {
               final tmp = await getTemporaryDirectory();
               final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
@@ -960,7 +943,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         if (subTracks.isNotEmpty) {
           await Process.run(
             binPath,
-            ['-y', '-probesize', '500000', '-analyzeduration', '200000', '-i', inputPath, '-map', '0:s:$targetIdx', '${dir.path}/sub_$targetIdx.ass'],
+            ['-y', '-dump_attachment:t', '', '-i', inputPath, '-map', '0:s:$targetIdx', '${dir.path}/sub_$targetIdx.ass'],
             workingDirectory: dir.path,
             environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
           );
