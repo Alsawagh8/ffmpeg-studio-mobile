@@ -100,8 +100,43 @@ class FfmpegStudioApp extends StatefulWidget {
 }
 
 class _FfmpegStudioAppState extends State<FfmpegStudioApp> {
-  bool isArabic = true;
+  bool isArabic = WidgetsBinding.instance.platformDispatcher.locale.languageCode == 'ar';
   ThemeMode themeMode = ThemeMode.system;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadAppPrefs();
+  }
+
+  Future<void> _loadAppPrefs() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final f = File('${dir.path}/app_prefs.txt');
+      if (await f.exists()) {
+        final lines = (await f.readAsString()).split('\n');
+        if (!mounted) return;
+        setState(() {
+          if (lines.isNotEmpty && (lines[0] == 'ar' || lines[0] == 'en')) {
+            isArabic = lines[0] == 'ar';
+          }
+          if (lines.length > 1) {
+            if (lines[1] == 'dark') themeMode = ThemeMode.dark;
+            else if (lines[1] == 'light') themeMode = ThemeMode.light;
+          }
+        });
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _saveAppPrefs() async {
+    try {
+      final dir = await getApplicationSupportDirectory();
+      final f = File('${dir.path}/app_prefs.txt');
+      final tStr = themeMode == ThemeMode.dark ? 'dark' : (themeMode == ThemeMode.light ? 'light' : 'system');
+      await f.writeAsString('${isArabic ? "ar" : "en"}\n$tStr');
+    } catch (_) {}
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -126,8 +161,8 @@ class _FfmpegStudioAppState extends State<FfmpegStudioApp> {
       ),
       home: StudioHomePage(
         isArabic: isArabic,
-        onToggleLang: () => setState(() => isArabic = !isArabic),
-        onToggleTheme: () => setState(() => themeMode = themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark),
+        onToggleLang: () { setState(() => isArabic = !isArabic); _saveAppPrefs(); },
+        onToggleTheme: () { setState(() => themeMode = themeMode == ThemeMode.dark ? ThemeMode.light : ThemeMode.dark); _saveAppPrefs(); },
       ),
     );
   }
@@ -975,7 +1010,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         '  <dir>/system/fonts</dir>\n'
         '$extra1$extra2'
         '  <cachedir>${cacheDir.path}</cachedir>\n'
-        '  <rescan><int>30</int></rescan>\n'
+        '  <rescan><int>86400</int></rescan>\n'
         '</fontconfig>\n',
       );
       final binPath = await _findEmbeddedFfmpegBin();
@@ -1164,7 +1199,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           final trail = trailMatch?.group(1) ?? '';
           String core = afterLead.substring(0, afterLead.length - trail.length);
           if (core.isEmpty) return cleaned;
-          final legacyPunct = RegExp(r'^([!?؟]+)\s*([\u0600-\u06FF].*)$').firstMatch(core);
+          final legacyPunct = RegExp(r'^([!?؟…]+|\.{2,})\s*([\u0600-\u06FF].*)$').firstMatch(core);
           if (legacyPunct != null) {
             core = '${legacyPunct.group(2)}${legacyPunct.group(1)}';
           }
@@ -1342,7 +1377,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     setState(() {
       isRunning = false;
       if (_cancelRequested) { statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.'; }
-      else if (code == 0) { _lastFullLog = logBuf.toString(); _scanMediaFile(cmd); progress = 1.0; statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!'; }
+      else if (code == 0) { _lastFullLog = logBuf.toString(); _scanMediaFile(cmd); _cleanTempCache(keepThumb: false); progress = 1.0; statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!'; }
       else { statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.'; _lastFullLog = logBuf.toString(); _showErrorDialog(_extractSmartError(_lastFullLog)); }
     });
   }
@@ -2622,7 +2657,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
   }
 
   Widget _buildImagesTab() {
-    final cleanImgName = inputPath.isEmpty ? '' : inputPath.split('/').last;
+    final cleanImgName = convertImgPaths.isEmpty ? '' : convertImgPaths.first.split('/').last;
     final cleanVidName = extractVideoPath.isEmpty ? '' : extractVideoPath.split('/').last;
     return ListView(
       padding: const EdgeInsets.all(16),
@@ -2660,11 +2695,11 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           _StyledDropdown<String>(
             value: imgFormat,
             labelText: ar ? 'صيغة الصورة' : 'Image Format',
-            items: const [
-              DropdownMenuItem(value: 'webp', child: Text('WebP')),
-              DropdownMenuItem(value: 'avif', child: Text('AVIF (ضغط حديث فائق)')),
-              DropdownMenuItem(value: 'jpg', child: Text('JPEG (JPG)')),
-              DropdownMenuItem(value: 'png', child: Text('PNG (بدون فقدان)')),
+            items: [
+              const DropdownMenuItem(value: 'webp', child: Text('WebP')),
+              DropdownMenuItem(value: 'avif', child: Text(ar ? 'AVIF (ضغط حديث فائق)' : 'AVIF (Modern Ultra Compression)')),
+              const DropdownMenuItem(value: 'jpg', child: Text('JPEG (JPG)')),
+              DropdownMenuItem(value: 'png', child: Text(ar ? 'PNG (بدون فقدان)' : 'PNG (Lossless)')),
             ],
             onChanged: (v) async { if (v != null) { setState(() => imgFormat = v); await _prepareImageCommand(); } },
           ),
@@ -2673,10 +2708,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             Text(ar ? 'جودة الصورة: ${imgQuality.toInt()}%' : 'Image Quality: ${imgQuality.toInt()}%', style: const TextStyle(fontWeight: FontWeight.w600)),
             Slider(value: imgQuality, min: 10, max: 100, divisions: 18, label: '${imgQuality.toInt()}%', onChanged: (v) async { setState(() => imgQuality = v); await _prepareImageCommand(); }),
           ],
-          if (convertImgPaths.isNotEmpty || inputPath.isNotEmpty) ...[
+          if (convertImgPaths.isNotEmpty) ...[
             const SizedBox(height: 12),
             Builder(builder: (context) {
-              final imgs = convertImgPaths.isNotEmpty ? convertImgPaths : [inputPath];
+              final imgs = convertImgPaths;
               final showCount = imgs.length > 4 ? 4 : imgs.length;
               final extraCount = imgs.length - 4;
               return Center(
@@ -2775,12 +2810,12 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             value: mergeFpsPreset,
             labelText: ar ? 'سرعة الإطارات (FPS)' : 'Framerate (FPS)',
             items: [
-              const DropdownMenuItem(value: '23.976', child: Text('23.976 fps (سينما / أنمي أصلي)')),
-              const DropdownMenuItem(value: '24', child: Text('24 fps (سينما)')),
+              DropdownMenuItem(value: '23.976', child: Text(ar ? '23.976 fps (سينما / أنمي أصلي)' : '23.976 fps (Cinema / Anime)')),
+              DropdownMenuItem(value: '24', child: Text(ar ? '24 fps (سينما)' : '24 fps (Cinema)')),
               const DropdownMenuItem(value: '25', child: Text('25 fps (PAL)')),
               const DropdownMenuItem(value: '29.97', child: Text('29.97 fps (NTSC)')),
-              const DropdownMenuItem(value: '30', child: Text('30 fps (قياسي)')),
-              const DropdownMenuItem(value: '60', child: Text('60 fps (سلس)')),
+              DropdownMenuItem(value: '30', child: Text(ar ? '30 fps (قياسي)' : '30 fps (Standard)')),
+              DropdownMenuItem(value: '60', child: Text(ar ? '60 fps (سلس)' : '60 fps (Smooth)')),
               DropdownMenuItem(value: 'custom', child: Text(ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...')),
             ],
             onChanged: (v) async {
