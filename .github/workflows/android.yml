@@ -238,10 +238,12 @@ class MainActivity: FlutterActivity() {
                 contentResolver.query(cu, arrayOf("_data"), "_id=?", arrayOf(id), null)?.use { cur -> if (cur.moveToFirst()) o = cur.getString(0) }
               }
             }
-            if (o.isNullOrEmpty() || !java.io.File(o!!).exists()) {
+            val p1 = o
+            if (p1.isNullOrEmpty() || !java.io.File(p1).exists()) {
               contentResolver.query(u, arrayOf("_data"), null, null, null)?.use { cur -> if (cur.moveToFirst()) o = cur.getString(0) }
             }
-            if (o.isNullOrEmpty() || !java.io.File(o!!).exists()) {
+            val p2 = o
+            if (p2.isNullOrEmpty() || !java.io.File(p2).exists()) {
               val dst = java.io.File(cacheDir, "m_" + System.currentTimeMillis())
               contentResolver.openInputStream(u)?.use { i -> dst.outputStream().use { out -> i.copyTo(out) } }
               if (dst.exists()) o = dst.absolutePath
