@@ -3,11 +3,11 @@
   <br /><br />
   <img src="assets/icon.png" alt="FFmpeg Studio Mobile Icon" width="110" />
   <h1>FFmpeg Studio Mobile</h1>
-  <p dir="rtl">
-    <strong>استوديو متكامل وسريع لتحويل وضغط الفيديو والصوت والترجمة والصور على أندرويد</strong>
-  </p>
   <p>
     <em>A fast, full-featured FFmpeg &amp; Hardware-Accelerated Media Studio for Android</em>
+  </p>
+  <p dir="rtl">
+    <strong>استوديو متكامل وسريع لتحويل وضغط الفيديو والصوت والترجمة والصور على أندرويد</strong>
   </p>
 
   <p>
@@ -17,6 +17,36 @@
     <img src="https://shields.io" alt="Android ARM64" />
     <img src="https://shields.io" alt="Flutter & Rust" />
   </p>
+</div>
+
+---
+
+<div dir="ltr" align="left">
+
+## 🚀 Key Features
+
+* ⚡ **Hardware-Accelerated Encoding & Decoding:**
+  * Full support for Android **MediaCodec** and **Vulkan** hardware pipelines (`H.264`, `HEVC`, `AV1`, `VP9`), alongside software encoders (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `ProRes`, `FFV1`).
+* 🚀 **Zero-Copy Large File Handling (`20GB+`):**
+  * Direct file path resolution without duplicating huge media files into temporary cache.
+* 🛡️ **Smart Compatibility Checks & One-Tap Auto-Fix:**
+  * Automatically disables unsupported bit-depths/chroma modes per codec, warns about container mismatches, and outputs standard `+faststart` MP4 files compatible with mobile players and **Samsung Smart View**.
+* 💬 **Advanced Subtitle Engine:**
+  * Supports both **Softsub** muxing and **Hardsub** burn-in (`libass`) with custom font folders and automatic Arabic RTL punctuation alignment.
+* 🖼️ **Batch Image Converter & Frame Extractor / Merger:**
+  * Convert images to `WebP`, `AVIF`, `JPG`, and `PNG` with a `2×2` preview grid, extract video frames with a smooth tabular progress counter, or merge frame folders into video with optional audio.
+* 🎛️ **Full Audio Control:**
+  * Adjust bitrate, channels (`Mono`, `Stereo`, `5.1`, `7.1`), sample rate (`Hz`), volume gain (`dB`), and loudness normalization (`Loudnorm`).
+
+## 📥 Installation
+
+1. Go to **[Latest Releases](https://github.com)**.
+2. Download **`app-release.apk`** and install it on your Android device.
+
+## 📄 Privacy
+
+All media processing happens **100% locally on your device**; no files are uploaded to any server. See **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** for full details.
+
 </div>
 
 ---
@@ -47,33 +77,5 @@
 ## 📄 الخصوصية
 
 جميع عمليات التحويل والمعالجة تتم **محلياً بالكامل على جهازك** دون رفع أي ملفات إلى أي خادم خارجي. راجع **[سياسة الخصوصية (PRIVACY_POLICY.md)](PRIVACY_POLICY.md)** لمزيد من التفاصيل.
-
-</div>
-
----
-
-<div dir="ltr" align="left">
-
-## 🚀 Key Features (English)
-
-* ⚡ **Hardware-Accelerated Encoding & Decoding:**
-  * Full support for Android **MediaCodec** and **Vulkan** hardware pipelines (`H.264`, `HEVC`, `AV1`, `VP9`), alongside software encoders (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `ProRes`, `FFV1`).
-* 🚀 **Zero-Copy Large File Handling (`20GB+`):**
-  * Direct file path resolution without duplicating huge media files into temporary cache.
-* 🛡️ **Smart Compatibility Checks & One-Tap Auto-Fix:**
-  * Automatically disables unsupported bit-depths/chroma modes per codec, warns about container mismatches, and outputs standard `+faststart` MP4 files compatible with mobile players and **Samsung Smart View**.
-* 💬 **Advanced Subtitle Engine:**
-  * Supports both **Softsub** muxing and **Hardsub** burn-in (`libass`) with custom font folders and automatic Arabic RTL punctuation alignment.
-* 🖼️ **Batch Image Converter & Frame Extractor / Merger:**
-  * Convert images to `WebP`, `AVIF`, `JPG`, and `PNG` with a `2×2` preview grid, extract video frames with a smooth tabular progress counter, or merge frame folders into video with optional audio.
-
-## 📥 Installation
-
-1. Go to **[Latest Releases](https://github.com)**.
-2. Download **`app-release.apk`** and install it on your Android device.
-
-## 📄 Privacy
-
-All media processing happens **100% locally on your device**; no files are uploaded to any server. See **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** for full details.
 
 </div>
