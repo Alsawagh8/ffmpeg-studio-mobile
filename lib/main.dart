@@ -505,7 +505,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Future<void> _pickInputFile() async {
-    final res = await FilePicker.platform.pickFiles(type: FileType.any);
+    final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
     String? pickedPath;
     if (res != null && res.files.isNotEmpty) {
       final f = res.files.single;
@@ -1245,6 +1245,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         key: ValueKey(_resetKey),
         length: 6,
         child: Scaffold(
+          key: ValueKey('app_scaffold_$_resetKey'),
           appBar: AppBar(
             title: const Text('FFmpeg Studio', style: TextStyle(fontWeight: FontWeight.bold)),
             actions: [
