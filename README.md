@@ -1,0 +1,79 @@
+<div align="center">
+  <img src="store_assets/feature_graphic_1024x500.png" alt="FFmpeg Studio Mobile Banner" width="100%" />
+  <br /><br />
+  <img src="assets/icon.png" alt="FFmpeg Studio Mobile Icon" width="110" />
+  <h1>FFmpeg Studio Mobile</h1>
+  <p dir="rtl">
+    <strong>استوديو متكامل وسريع لتحويل وضغط الفيديو والصوت والترجمة والصور على أندرويد</strong>
+  </p>
+  <p>
+    <em>A fast, full-featured FFmpeg &amp; Hardware-Accelerated Media Studio for Android</em>
+  </p>
+
+  <p>
+    <a href="https://github.com">
+      <img src="https://shields.io" alt="Download APK" />
+    </a>
+    <img src="https://shields.io" alt="Android ARM64" />
+    <img src="https://shields.io" alt="Flutter & Rust" />
+  </p>
+</div>
+
+---
+
+<div dir="rtl" align="right">
+
+## 🌟 المزايا الرئيسية
+
+* ⚡ **تسريع عتادي فائق (GPU / Hardware Acceleration):**
+  * دعم ترميز وفك ترميز المعالج الرسومي عبر **MediaCodec** و **Vulkan** (`H.264`, `HEVC`, `AV1`, `VP9`) بالإضافة إلى ترميزات المعالج الاحترافية (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `ProRes`, `FFV1`).
+* 🚀 **معالجة فورية للملفات الضخمة (`20GB+`):**
+  * قراءة مباشرة من وحدة التخزين دون نسخ الملفات إلى الكاش (`Zero-Copy`) لبدء الفحص والتحويل خلال ثوانٍ معدودة.
+* 🛡️ **توافق ذكي مع إشعارات الإصلاح التلقائي (`Auto-Fix`):**
+  * فحص تلقائي لتوافق الصيغ والترميزات وأعماق الألوان (`8-bit` / `10-bit` و `Chroma 4:2:0 / 4:2:2 / 4:4:4`) مع زر إصلاح بنقرة واحدة، وإخراج قياسي (`+faststart`) متوافق تماماً مع مشغلات الهواتف وتلفزيونات **Samsung Smart View**.
+* 💬 **إدارة متكاملة للترجمة (`Subtitles`):**
+  * دعم الدمج السريع بدون إعادة ترميز (`Softsub`) أو حرق الترجمة داخل الفيديو (`Hardsub`) مع اختيار مجلد الخطوط المخصصة وتنسيق علامات الترقيم العربية (`RTL`) تلقائياً أثناء الحرق.
+* 🖼️ **استوديو الصور واستخراج ودمج الفريمات (`Images & Frames`):**
+  * تحويل الصور الفردية والدفعيّة (`WebP`, `AVIF`, `JPG`, `PNG`) مع معاينة شبكية `2×2`.
+  * استخراج جميع إطارات الفيديو بدقة عالية، أو دمج مجلد صور الفريمات إلى فيديو بلمسة واحدة مع خيار إضافة مسار صوتي.
+* 🎛️ **تحكم كامل بالصوت (`Audio`):**
+  * تعديل معدل البت، القنوات (`Mono`, `Stereo`, `5.1`, `7.1`)، تردد العينة (`Hz`)، رفع/خفض الصوت (`dB`)، وتطبيع مستوى الصوت (`Loudnorm`).
+
+## 📥 التثبيت
+
+1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.com)**.
+2. حمّل ملف **`app-release.apk`** وثبّته على هاتفك الأندرويد.
+
+## 📄 الخصوصية
+
+جميع عمليات التحويل والمعالجة تتم **محلياً بالكامل على جهازك** دون رفع أي ملفات إلى أي خادم خارجي. راجع **[سياسة الخصوصية (PRIVACY_POLICY.md)](PRIVACY_POLICY.md)** لمزيد من التفاصيل.
+
+</div>
+
+---
+
+<div dir="ltr" align="left">
+
+## 🚀 Key Features (English)
+
+* ⚡ **Hardware-Accelerated Encoding & Decoding:**
+  * Full support for Android **MediaCodec** and **Vulkan** hardware pipelines (`H.264`, `HEVC`, `AV1`, `VP9`), alongside software encoders (`libx264`, `libx265`, `libsvtav1`, `libvpx-vp9`, `ProRes`, `FFV1`).
+* 🚀 **Zero-Copy Large File Handling (`20GB+`):**
+  * Direct file path resolution without duplicating huge media files into temporary cache.
+* 🛡️ **Smart Compatibility Checks & One-Tap Auto-Fix:**
+  * Automatically disables unsupported bit-depths/chroma modes per codec, warns about container mismatches, and outputs standard `+faststart` MP4 files compatible with mobile players and **Samsung Smart View**.
+* 💬 **Advanced Subtitle Engine:**
+  * Supports both **Softsub** muxing and **Hardsub** burn-in (`libass`) with custom font folders and automatic Arabic RTL punctuation alignment.
+* 🖼️ **Batch Image Converter & Frame Extractor / Merger:**
+  * Convert images to `WebP`, `AVIF`, `JPG`, and `PNG` with a `2×2` preview grid, extract video frames with a smooth tabular progress counter, or merge frame folders into video with optional audio.
+
+## 📥 Installation
+
+1. Go to **[Latest Releases](https://github.com)**.
+2. Download **`app-release.apk`** and install it on your Android device.
+
+## 📄 Privacy
+
+All media processing happens **100% locally on your device**; no files are uploaded to any server. See **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** for full details.
+
+</div>
