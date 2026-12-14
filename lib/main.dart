@@ -315,7 +315,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     } catch (_) {}
   }
 
-  Future<void> _cleanTempCache({bool keepThumb = true}) async {
+  Future<void> _cleanTempCache({bool keepThumb = true, bool keepSubPrep = false}) async {
     if (keepThumb) return;
     final dirs = <Directory>[];
     try { dirs.add(await getTemporaryDirectory()); } catch (_) {}
@@ -324,12 +324,18 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       try {
         if (await d.exists()) {
           await for (final entity in d.list()) {
+            final name = entity.path.split('/').last;
+            if (keepSubPrep && (name.startsWith('att_') || name.startsWith('subprep_') || name.startsWith('preview_'))) {
+              continue;
+            }
             try { await entity.delete(recursive: true); } catch (_) {}
           }
         }
       } catch (_) {}
     }
-    try { await FilePicker.platform.clearTemporaryFiles(); } catch (_) {}
+    if (!keepSubPrep) {
+      try { await FilePicker.platform.clearTemporaryFiles(); } catch (_) {}
+    }
   }
 
   Future<void> _detectAvailableEncoders() async {
@@ -1377,7 +1383,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     setState(() {
       isRunning = false;
       if (_cancelRequested) { statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.'; }
-      else if (code == 0) { _lastFullLog = logBuf.toString(); _scanMediaFile(cmd); _cleanTempCache(keepThumb: false); progress = 1.0; statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!'; }
+      else if (code == 0) { _lastFullLog = logBuf.toString(); _scanMediaFile(cmd); _cleanTempCache(keepThumb: false, keepSubPrep: true); progress = 1.0; statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!'; }
       else { statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.'; _lastFullLog = logBuf.toString(); _showErrorDialog(_extractSmartError(_lastFullLog)); }
     });
   }
