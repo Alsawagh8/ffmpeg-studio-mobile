@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -144,6 +145,7 @@ class StudioHomePage extends StatefulWidget {
 class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObserver {
   String inputPath = '';
   String thumbPath = '';
+  Uint8List? thumbBytes;
   String mediaDetails = '';
   String format = 'mkv';
   String videoCodec = 'copy';
@@ -327,6 +329,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       imgToolMode = 0;
       inputPath = '';
       thumbPath = '';
+      thumbBytes = null;
       mediaDetails = '';
       format = 'mkv';
       videoCodec = 'copy';
@@ -525,6 +528,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       setState(() {
         inputPath = path;
         thumbPath = '';
+        thumbBytes = null;
+      thumbBytes = null;
         _prepInput = '';
         _prepDir = '';
           isRunning = false;
@@ -579,7 +584,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
               final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
               await Process.run(binPath, ['-y', '-ss', seekSec, '-i', path, '-vf', 'scale=480:-2', '-frames:v', '1', '-q:v', '5', outThumb], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
-              if (await File(outThumb).exists() && mounted) setState(() => thumbPath = outThumb);
+              final fThumb = File(outThumb);
+              if (await fThumb.exists()) {
+                final bytes = await fThumb.readAsBytes();
+                try { await fThumb.delete(); } catch (_) {}
+                if (mounted) setState(() { thumbPath = outThumb; thumbBytes = bytes; });
+              }
             }
 
           } catch (_) {}
@@ -1385,7 +1395,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           ),
         ],
         const SizedBox(height: 16),
-        if (thumbPath.isNotEmpty) ...[
+        if (thumbBytes != null && thumbBytes!.isNotEmpty) ...[
           IgnorePointer(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
@@ -1393,7 +1403,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                 aspectRatio: 16 / 9,
                 child: Container(
                   color: Colors.black,
-                  child: Image.file(File(thumbPath), fit: BoxFit.contain, cacheWidth: 480, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
+                  child: Image.memory(thumbBytes!, fit: BoxFit.contain, gaplessPlayback: true),
                 ),
               ),
             ),
