@@ -54,10 +54,10 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 * 🎛️ **Full Audio Control:**
   * Adjust bitrate, channels (`Mono`, `Stereo`, `5.1`, `7.1`), sample rate (`Hz`), volume gain (`dB`), and loudness normalization (`Loudnorm`).
 
-## 📥 Installation
+## 📥 Installation & Direct Download
 
-1. Go to **[Latest Releases](../../releases/latest)**.
-2. Download **`FFmpeg-Studio-Mobile-v*.apk`** and install it on your Android device.
+1. **Direct APK Download:** Tap **[FFmpeg-Studio-Mobile-v1.0.3.apk](https://github.com)** to download immediately.
+2. Or visit **[Latest Releases](https://github.com)** to view release notes and assets.
 
 ## 📄 License & Privacy
 
@@ -86,10 +86,10 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 * 🎛️ **تحكم كامل بالصوت (`Audio`):**
   * تعديل معدل البت، القنوات (`Mono`, `Stereo`, `5.1`, `7.1`)، تردد العينة (`Hz`)، رفع/خفض الصوت (`dB`)، وتطبيع مستوى الصوت (`Loudnorm`).
 
-## 📥 التثبيت
+## 📥 التثبيت والتحميل المباشر
 
-1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest)**.
-2. حمّل ملف **`FFmpeg-Studio-Mobile-v*.apk`** وثبّته على هاتفك الأندرويد.
+1. **تحميل مباشر فوري:** اضغط هنا لتحميل **[FFmpeg-Studio-Mobile-v1.0.3.apk](https://github.com)** مباشرةً على هاتفك.
+2. أو انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.com)** لعرض سجل التغييرات وجميع الملفات.
 
 ## 📄 الرخصة والخصوصية
 
