@@ -584,7 +584,7 @@ This program is distributed in the hope that it will be useful, but WITHOUT ANY 
 FFmpeg Notice:
 This application bundles unmodified FFmpeg libraries (libavcodec, libavformat, libavfilter, libavutil, libswscale, libswresample) licensed under the GNU GPL v3.0 / LGPL v2.1+.
 Full source code & license text:
-https://github.com/Alsawagh8/ffmpeg-studio-mobile''';
+https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
 
     showDialog(
       context: context,
