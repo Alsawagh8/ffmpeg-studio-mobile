@@ -22,7 +22,7 @@
 
 ## 🎬 Demo & Screenshots / معاينة ولقطات من التطبيق
 
-![Demo](store_assets/Screen_Recording_20261214_035144(1).mkv)
+https://https://github.comAlsawagh8/ffmpeg-studio-mobile/raw/main/store_assets/Screen_Recording_20261214_035144(1).mkv.mkv)
 
 <div align="center">
   <p align="center">
