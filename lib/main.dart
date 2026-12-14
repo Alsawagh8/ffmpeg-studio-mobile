@@ -1045,24 +1045,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         '  <rescan><int>86400</int></rescan>\n'
         '</fontconfig>\n',
       );
-      final binPath = await _findEmbeddedFfmpegBin();
-      if (binPath != null) {
-        final dummyAss = File('${dir.path}/fc_warmup.ass');
-        if (!await dummyAss.exists()) {
-          await dummyAss.writeAsString('[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,178\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:00.04,Default,,0,0,0,,تجربة!\n');
-        }
-        final escAss = dummyAss.path.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
-        Process.run(
-          binPath,
-          ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=16x16:d=0.04', '-vf', "subtitles='$escAss'", '-f', 'null', '-'],
-          environment: {
-            'LD_LIBRARY_PATH': File(binPath).parent.path,
-            'FONTCONFIG_FILE': fc.path,
-            'FONTCONFIG_PATH': dir.path,
-            'XDG_CACHE_HOME': dir.path,
-          },
-        );
-      }
+
     } catch (_) {}
   }
 
@@ -1411,7 +1394,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     if (!mounted || myGen != _runGen) return;
     setState(() {
       isRunning = false;
-      if (_cancelRequested) { statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.'; }
+      if (_cancelRequested) { _scanMediaFile(cmd); statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.'; }
       else if (code == 0) { _lastFullLog = logBuf.toString(); _scanMediaFile(cmd); _cleanTempCache(keepThumb: false, keepSubPrep: true); progress = 1.0; statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!'; }
       else { statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.'; _lastFullLog = logBuf.toString(); _showErrorDialog(_extractSmartError(_lastFullLog)); }
     });
@@ -1419,9 +1402,14 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
 
   Future<void> _stopEncoding() async {
     _cancelRequested = true;
-    if (_activeProcess != null) {
-      try { _activeProcess!.stdin.writeln('q'); await _activeProcess!.stdin.flush(); } catch (_) {}
-      Future.delayed(const Duration(milliseconds: 400), () { try { _activeProcess?.kill(ProcessSignal.sigkill); } catch (_) {} });
+    final proc = _activeProcess;
+    if (proc != null) {
+      try { proc.stdin.writeln('q'); await proc.stdin.flush(); } catch (_) {}
+      Future.delayed(const Duration(milliseconds: 2500), () {
+        if (_activeProcess == proc) {
+          try { proc.kill(ProcessSignal.sigkill); } catch (_) {}
+        }
+      });
     }
     setState(() { isRunning = false; statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.'; });
   }
