@@ -279,17 +279,19 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   Future<void> _cleanTempCache({bool keepThumb = true}) async {
     if (keepThumb) return;
-    try {
-      final tmp = await getTemporaryDirectory();
-      if (await tmp.exists()) {
-        await for (final entity in tmp.list()) {
-          final name = entity.path.split('/').last;
-          if (name.startsWith('preview_') || name.startsWith('ffmpeg_prep_')) {
+    final dirs = <Directory>[];
+    try { dirs.add(await getTemporaryDirectory()); } catch (_) {}
+    try { dirs.add(await getApplicationCacheDirectory()); } catch (_) {}
+    for (final d in dirs) {
+      try {
+        if (await d.exists()) {
+          await for (final entity in d.list()) {
             try { await entity.delete(recursive: true); } catch (_) {}
           }
         }
-      }
-    } catch (_) {}
+      } catch (_) {}
+    }
+    try { await FilePicker.platform.clearTemporaryFiles(); } catch (_) {}
   }
 
   Future<void> _detectAvailableEncoders() async {
@@ -508,6 +510,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Future<void> _pickInputFile() async {
+    try { await FilePicker.platform.clearTemporaryFiles(); } catch (_) {}
     final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
     String? pickedPath;
     if (res != null && res.files.isNotEmpty) {
