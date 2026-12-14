@@ -11,8 +11,8 @@
   </p>
 
   <p>
-    <a href="https://https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.1-orange?style=for-the-badge&logo=github" alt="Release v1.0.1" /></a>
-    <a href="https://https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
+    <a href="../../releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.1-orange?style=for-the-badge&logo=github" alt="Release v1.0.1" /></a>
+    <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
     <img src="https://img.shields.io/badge/Android-ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android ARM64" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge" alt="License GPLv3" /></a>
   </p>
@@ -56,7 +56,7 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 
 ## 📥 Installation
 
-1. Go to **[Latest Releases](https://https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest)**.
+1. Go to **[Latest Releases](../../releases/latest)**.
 2. Download **`app-release.apk`** and install it on your Android device.
 
 ## 📄 License & Privacy
@@ -88,7 +88,7 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 
 ## 📥 التثبيت
 
-1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest)**.
+1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](../../releases/latest)**.
 2. حمّل ملف **`app-release.apk`** وثبّته على هاتفك الأندرويد.
 
 ## 📄 الرخصة والخصوصية
