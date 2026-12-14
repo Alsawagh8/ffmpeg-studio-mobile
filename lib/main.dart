@@ -933,10 +933,39 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
   Future<void> _writeFontconfigFile(String customDir, {String extraAttachDir = ''}) async {
     try {
       final dir = await getApplicationSupportDirectory();
+      final cacheDir = Directory('${dir.path}/fc_cache');
+      if (!await cacheDir.exists()) await cacheDir.create(recursive: true);
       final fc = File('${dir.path}/fonts.conf');
       final extra1 = customDir.isNotEmpty ? '  <dir>$customDir</dir>\n' : '';
       final extra2 = extraAttachDir.isNotEmpty ? '  <dir>$extraAttachDir</dir>\n' : '';
-      await fc.writeAsString('<?xml version="1.0"?>\n<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n<fontconfig>\n  <dir>/system/fonts</dir>\n$extra1$extra2  <cachedir>${dir.path}/fc_cache</cachedir>\n</fontconfig>\n');
+      await fc.writeAsString(
+        '<?xml version="1.0"?>\n'
+        '<!DOCTYPE fontconfig SYSTEM "fonts.dtd">\n'
+        '<fontconfig>\n'
+        '  <dir>/system/fonts</dir>\n'
+        '$extra1$extra2'
+        '  <cachedir>${cacheDir.path}</cachedir>\n'
+        '  <rescan><int>30</int></rescan>\n'
+        '</fontconfig>\n',
+      );
+      final binPath = await _findEmbeddedFfmpegBin();
+      if (binPath != null) {
+        final dummyAss = File('${dir.path}/fc_warmup.ass');
+        if (!await dummyAss.exists()) {
+          await dummyAss.writeAsString('[Script Info]\nScriptType: v4.00+\n[V4+ Styles]\nFormat: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\nStyle: Default,Arial,20,&H00FFFFFF,&H000000FF,&H00000000,&H00000000,0,0,0,0,100,100,0,0,1,1,0,2,10,10,10,178\n[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\nDialogue: 0,0:00:00.00,0:00:00.04,Default,,0,0,0,,تجربة!\n');
+        }
+        final escAss = dummyAss.path.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
+        Process.run(
+          binPath,
+          ['-y', '-f', 'lavfi', '-i', 'color=c=black:s=16x16:d=0.04', '-vf', "subtitles='$escAss'", '-f', 'null', '-'],
+          environment: {
+            'LD_LIBRARY_PATH': File(binPath).parent.path,
+            'FONTCONFIG_FILE': fc.path,
+            'FONTCONFIG_PATH': dir.path,
+            'XDG_CACHE_HOME': dir.path,
+          },
+        );
+      }
     } catch (_) {}
   }
 
@@ -1097,17 +1126,32 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         final isAss = srcSubPath.toLowerCase().endsWith('.ass') || srcSubPath.toLowerCase().endsWith('.ssa');
         String fixLine(String line) {
           if (!RegExp(r'[\u0600-\u06FF]').hasMatch(line)) return line;
-          final cleaned = line.replaceAll('\u202B', '').replaceAll('\u202C', '').replaceAll('\u200F', '');
-          return '\u202B$cleaned\u200F\u202C';
+          final cleaned = line.replaceAll('\u202B', '').replaceAll('\u202C', '').replaceAll('\u200F', '').replaceAll('\u202A', '');
+          final leadMatch = RegExp(r'^((?:\{[^}]*\}|<[^>]*>|\s)+)').firstMatch(cleaned);
+          final lead = leadMatch?.group(1) ?? '';
+          final afterLead = cleaned.substring(lead.length);
+          final trailMatch = RegExp(r'((?:\{[^}]*\}|<[^>]*>|\s)+)$').firstMatch(afterLead);
+          final trail = trailMatch?.group(1) ?? '';
+          final core = afterLead.substring(0, afterLead.length - trail.length);
+          if (core.isEmpty) return cleaned;
+          return '$lead\u202B$core\u200F\u202C$trail';
         }
         final outLines = content.split('\n').map((rawLine) {
           final line = rawLine.replaceAll('\r', '');
           if (isAss) {
+            if (line.startsWith('Style:')) {
+              final sp = line.split(',');
+              if (sp.length >= 23) {
+                sp[sp.length - 1] = '178';
+                return sp.join(',');
+              }
+              return line;
+            }
             if (!line.startsWith('Dialogue:')) return line;
             final parts = line.split(',');
             if (parts.length < 10) return line;
             final txt = parts.sublist(9).join(',');
-            final fixedTxt = txt.split(r'\N').map(fixLine).join(r'\N');
+            final fixedTxt = txt.split(RegExp(r'\\[Nn]')).map(fixLine).join(r'\N');
             return '${parts.sublist(0, 9).join(',')},$fixedTxt';
           } else {
             if (line.trim().isEmpty || RegExp(r'^\d+$').hasMatch(line.trim()) || line.contains('-->')) return line;
@@ -1156,7 +1200,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     final supDir = await getApplicationSupportDirectory();
     final fcFile = File('${supDir.path}/fonts.conf');
     if (!await fcFile.exists()) await _writeFontconfigFile(fontsDir);
-    final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path, 'FONTCONFIG_FILE': fcFile.path});
+    final proc = await Process.start(binPath, runArgs, environment: {'LD_LIBRARY_PATH': File(binPath).parent.path, 'FONTCONFIG_FILE': fcFile.path, 'FONTCONFIG_PATH': supDir.path, 'XDG_CACHE_HOME': supDir.path});
     _activeProcess = proc;
 
     String curFps = '', curSpeed = '';
