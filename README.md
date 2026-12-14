@@ -22,7 +22,11 @@
 
 ## 🎬 Demo & Screenshots / معاينة ولقطات من التطبيق
 
-![Demo](store_assets/Screen_Recording_20261214_035144(1).mkv)
+
+
+https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
+
+
 
 <div align="center">
   <p align="center">
