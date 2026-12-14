@@ -22,7 +22,7 @@
 
 ## 🎬 Demo & Screenshots / معاينة ولقطات من التطبيق
 
-https://github.comScreen_Recording_20261214_035144.mp4
+https://https://github.comScreen_Recording_20261214_035144.mp4
 
 <div align="center">
   <p align="center">
