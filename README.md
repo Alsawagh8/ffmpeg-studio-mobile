@@ -88,7 +88,7 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 
 ## 📥 التثبيت
 
-1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest)**.
+1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest)**.
 2. حمّل ملف **`app-release.apk`** وثبّته على هاتفك الأندرويد.
 
 ## 📄 الرخصة والخصوصية
