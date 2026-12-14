@@ -369,6 +369,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       extraVideo = '';
       imgFormat = 'avif';
       imgQuality = 85;
+      convertImgPaths = [];
+      extractVideoPath = '';
+      extractTotalFrames = 0;
+      extractFpsMode = 'all';
+      extractImgFmt = 'jpg';
+      mergeImgPaths = [];
+      mergeAudioPath = '';
+      mergeFpsPreset = '24';
+      mergeFps = '24';
+      customMergeFps = false;
+      mergeCodec = 'hevc_mediacodec';
       _lastFullLog = '';
       _resetKey++;
       cmdCtrl.clear();
