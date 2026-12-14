@@ -241,8 +241,8 @@ jobs:
           flutter build apk --release
           flutter build appbundle --release
           APP_VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
-          cp build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v*.apk "build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v${APP_VER}.apk"
-          cp build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v*.aab "build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v${APP_VER}.aab"
+          cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v${APP_VER}.apk"
+          cp build/app/outputs/bundle/release/app-release.aab "build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v${APP_VER}.aab"
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
