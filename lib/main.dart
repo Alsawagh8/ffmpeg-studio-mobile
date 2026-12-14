@@ -189,6 +189,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   bool loudnorm = false;
   String subPath = '';
   String fontsDir = '';
+  String customOutputDir = '';
   int fontsCount = 0;
   String _prepInput = '';
   String _prepDir = '';
@@ -253,6 +254,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     _requestStoragePermissions();
     _detectAvailableEncoders();
     _loadSavedFontsDir();
+    _loadSavedOutputDir();
     statusText = '';
   }
 
@@ -402,13 +404,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Future<String> _buildOutputPath() async {
-    Directory? dir;
-    if (Platform.isAndroid) {
-      dir = Directory('/storage/emulated/0/Download/FFmpegStudio');
-      if (!await dir.exists()) await dir.create(recursive: true);
-    } else {
-      dir = await getApplicationDocumentsDirectory();
-    }
+    final dir = await _resolveOutputDir();
     final baseName = inputPath.isEmpty ? 'output' : inputPath.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
     var candidate = '${dir.path}/$baseName(1).$format';
     var idx = 2;
@@ -649,7 +645,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                 const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.info_outline),
-                  title: Text(ar ? 'حول التطبيق والرخصة' : 'About & License'),
+                  title: Text(ar ? 'مجلد الإخراج المخصص' : 'Custom Output Folder'), subtitle: Directionality(textDirection: TextDirection.ltr, child: Text(customOutputDir.isEmpty ? 'Download/FFmpegStudio' : customOutputDir, maxLines: 1, overflow: TextOverflow.ellipsis)), onTap: () { Navigator.pop(ctx); _showCustomOutputFolderDialog(); }), const Divider(height: 1), ListTile(leading: const Icon(Icons.info_outline), title: Text(ar ? 'حول التطبيق والرخصة' : 'About & License'),
                   subtitle: const Text('FFmpeg Studio Mobile • GNU GPL v3.0'),
                   onTap: () { Navigator.pop(ctx); _showAboutAndLicenseDialog(); },
                 ),
@@ -660,6 +656,44 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         actions: [
           FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إغلاق' : 'Close')),
         ],
+      ),
+    );
+  }
+
+
+  Future<void> _loadSavedOutputDir() async {
+    try {
+      final f = File('${(await getApplicationSupportDirectory()).path}/saved_output_dir.txt');
+      if (await f.exists() && mounted) { setState(() => customOutputDir = (await f.readAsString()).trim()); _refreshCommand(); }
+    } catch (_) {}
+  }
+
+  Future<void> _saveCustomOutputDir(String d) async {
+    try {
+      final f = File('${(await getApplicationSupportDirectory()).path}/saved_output_dir.txt');
+      d.isEmpty ? (await f.exists() ? await f.delete() : null) : await f.writeAsString(d);
+    } catch (_) {}
+    if (mounted) { setState(() => customOutputDir = d); await _refreshCommand(); }
+  }
+
+  Future<Directory> _resolveOutputDir() async {
+    final d = customOutputDir.isNotEmpty ? Directory(customOutputDir) : (Platform.isAndroid ? Directory('/storage/emulated/0/Download/FFmpegStudio') : await getApplicationDocumentsDirectory());
+    if (!await d.exists()) await d.create(recursive: true);
+    return d;
+  }
+
+  void _showCustomOutputFolderDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(ar ? 'مجلد الإخراج المخصص' : 'Custom Output Folder'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Directionality(textDirection: TextDirection.ltr, child: Text(customOutputDir.isEmpty ? '/storage/emulated/0/Download/FFmpegStudio' : customOutputDir, style: const TextStyle(fontFamily: 'monospace', fontSize: 12))),
+          const SizedBox(height: 12),
+          FilledButton.icon(onPressed: () async { final p = await FilePicker.platform.getDirectoryPath(); if (p != null && p.isNotEmpty) { await _saveCustomOutputDir(p); if (ctx.mounted) Navigator.pop(ctx); } }, icon: const Icon(Icons.folder_open), label: Text(ar ? 'اختر مجلداً مخصصاً...' : 'Choose Folder...')),
+          if (customOutputDir.isNotEmpty) ...[const SizedBox(height: 8), OutlinedButton.icon(onPressed: () async { await _saveCustomOutputDir(''); if (ctx.mounted) Navigator.pop(ctx); }, icon: const Icon(Icons.restore), label: Text(ar ? 'إرجاع للافتراضي' : 'Reset Default'))],
+        ]),
+        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إغلاق' : 'Close'))],
       ),
     );
   }
@@ -1425,6 +1459,8 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             ),
           ),
         ),
+        const SizedBox(height: 8),
+        Row(children: [Icon(Icons.folder_special_outlined, size: 17, color: Theme.of(context).colorScheme.primary), const SizedBox(width: 6), Expanded(child: Text(ar ? 'مجلد الإخراج: ${customOutputDir.isEmpty ? "Download/FFmpegStudio" : customOutputDir}' : 'Output: ${customOutputDir.isEmpty ? "Download/FFmpegStudio" : customOutputDir}', style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant)))]),
       ],
     );
   }
@@ -2264,7 +2300,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
   Future<void> _prepareExtractFramesCommand() async {
     if (extractVideoPath.isEmpty) return;
     await _probeExtractVideoFrames(extractVideoPath);
-    Directory baseDir = Platform.isAndroid ? Directory('/storage/emulated/0/Download/FFmpegStudio') : await getApplicationDocumentsDirectory();
+    Directory baseDir = await _resolveOutputDir();
     final vidName = extractVideoPath.split('/').last.replaceAll(RegExp(r'\.[^.]+\$'), '');
     final framesDir = Directory('${baseDir.path}/${vidName}_frames');
     if (!await framesDir.exists()) await framesDir.create(recursive: true);
@@ -2279,7 +2315,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
   Future<void> _prepareMergeImagesCommand() async {
     if (mergeImgPaths.isEmpty) return;
     final fpsVal = (double.tryParse(mergeFps.trim()) ?? 24.0).clamp(0.1, 240.0);
-    Directory baseDir = Platform.isAndroid ? Directory('/storage/emulated/0/Download/FFmpegStudio') : await getApplicationDocumentsDirectory();
+    Directory baseDir = await _resolveOutputDir();
     if (!await baseDir.exists()) await baseDir.create(recursive: true);
     final tmpDir = await getTemporaryDirectory();
     final listFile = File('${tmpDir.path}/ff_img_list_${DateTime.now().millisecondsSinceEpoch}.txt');
