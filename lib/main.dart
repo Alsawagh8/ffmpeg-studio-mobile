@@ -702,7 +702,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'FFmpeg Studio Mobile — v1.0.1',
+                  'FFmpeg Studio Mobile — v1.0.2',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Theme.of(context).colorScheme.primary),
                 ),
                 const SizedBox(height: 8),
@@ -738,7 +738,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               showLicensePage(
                 context: context,
                 applicationName: 'FFmpeg Studio Mobile',
-                applicationVersion: 'v1.0.1',
+                applicationVersion: 'v1.0.2',
                 applicationLegalese: '© 2026 Alsawagh8 — Licensed under GNU GPL v3.0',
               );
             },

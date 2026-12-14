@@ -11,7 +11,7 @@
   </p>
 
   <p>
-    <a href="../../releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.1-orange?style=for-the-badge&logo=github" alt="Release v1.0.1" /></a>
+    <a href="../../releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.2-orange?style=for-the-badge&logo=github" alt="Release v1.0.2" /></a>
     <a href="../../releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
     <img src="https://img.shields.io/badge/Android-ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android ARM64" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge" alt="License GPLv3" /></a>
