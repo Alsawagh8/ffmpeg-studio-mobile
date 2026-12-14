@@ -11,8 +11,8 @@
   </p>
 
   <p>
-    <a href="https://github.com"><img src="https://img.shields.io/badge/Release-v1.0.3-orange?style=for-the-badge&logo=github" alt="Release v1.0.3" /></a>
-    <a href="https://github.com"><img src="https://img.shields.io/badge/Download-Latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
+    <a href="https://github.com/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.3-orange?style=for-the-badge&logo=github" alt="Release v1.0.3" /></a>
+    <a href="https://github.com/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
     <img src="https://img.shields.io/badge/Android-ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android ARM64" />
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge" alt="License GPLv3" /></a>
   </p>
@@ -56,8 +56,8 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 
 ## 📥 Installation & Direct Download
 
-1. **Direct APK Download:** Tap **[FFmpeg-Studio-Mobile-v1.0.3.apk](https://github.com)** to download immediately.
-2. Or visit **[Latest Releases](https://github.com)** to view release notes and assets.
+1. **Direct APK Download:** Tap **[FFmpeg-Studio-Mobile-v1.0.3.apk](https://github.com/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.3.apk)** to download immediately.
+2. Or visit **[Latest Releases](https://github.com/releases/latest)** to view release notes and assets.
 
 ## 📄 License & Privacy
 
@@ -88,8 +88,8 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 
 ## 📥 التثبيت والتحميل المباشر
 
-1. **تحميل مباشر فوري:** اضغط هنا لتحميل **[FFmpeg-Studio-Mobile-v1.0.3.apk](https://github.com)** مباشرةً على هاتفك.
-2. أو انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.com)** لعرض سجل التغييرات وجميع الملفات.
+1. **تحميل مباشر فوري:** اضغط هنا لتحميل **[FFmpeg-Studio-Mobile-v1.0.3.apk](https://github.com/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.3.apk)** مباشرةً على هاتفك.
+2. أو انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.com/releases/latest)** لعرض سجل التغييرات وجميع الملفات.
 
 ## 📄 الرخصة والخصوصية
 
