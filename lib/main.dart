@@ -148,6 +148,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Uint8List? thumbBytes;
   String mediaDetails = '';
   String format = 'mkv';
+  bool isSourceHdr = false;
   String videoCodec = 'copy';
   List<String> availableVideoCodecs = [
     'copy',
@@ -336,6 +337,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       thumbBytes = null;
       mediaDetails = '';
       format = 'mkv';
+      isSourceHdr = false;
       videoCodec = 'copy';
       crf = '';
       crfPreset = '';
@@ -499,6 +501,15 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             : '⚠️ Vulkan filters require CPU or Vulkan encoders, not MediaCodec.');
       }
     }
+    final wantsHdr = (isSourceHdr || finalCmd.contains('smpte2084')) && !finalCmd.contains('tonemap');
+    if (wantsHdr && finalCmd.contains('hevc_mediacodec') && !finalCmd.contains('-color_primaries')) {
+      final lastQuote = finalCmd.lastIndexOf(' "');
+      if (lastQuote > 0) {
+        final hdrFlags = ' -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv'
+            '${finalCmd.contains("-bsf:v") ? "" : " -bsf:v hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9:video_full_range_flag=0"}';
+        finalCmd = '${finalCmd.substring(0, lastQuote)}$hdrFlags${finalCmd.substring(lastQuote)}';
+      }
+    }
     setState(() {
       cmdCtrl.text = finalCmd;
       warnings = [...hwWarns, ...res.warnings, ...extraWarns];
@@ -526,6 +537,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final path = pickedPath;
       setState(() {
         inputPath = path;
+        isSourceHdr = false;
         thumbPath = '';
         thumbBytes = null;
       thumbBytes = null;
@@ -546,6 +558,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             final res = await Process.run(binPath, ['-hide_banner', '-probesize', '5M', '-analyzeduration', '5M', '-i', path], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
             final pOut = '${res.stdout}\n${res.stderr}';
             final bool hasVideo = pOut.contains('Video:');
+            final bool detectedHdr = pOut.toLowerCase().contains('smpte2084') || pOut.toLowerCase().contains('bt2020');
             double dur = 0.0;
             final durMatch = RegExp(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)').firstMatch(pOut);
             if (durMatch != null) dur = (int.parse(durMatch.group(1)!) * 3600) + (int.parse(durMatch.group(2)!) * 60) + (double.tryParse(durMatch.group(3)!) ?? 0.0);
@@ -574,6 +587,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               audioTracks = foundAudio; selectedAudioTracks = foundAudio.isNotEmpty ? {0} : {};
               subTracks = foundSubs; selectedSubTracks = foundSubs.isNotEmpty ? {defSub >= 0 ? defSub : 0} : {};
               showSubTracksDropdown = foundSubs.isNotEmpty; embeddedSubMode = 'default'; embeddedSubIndex = defSub >= 0 ? defSub : 0;
+              isSourceHdr = detectedHdr;
               mediaDurationSec = dur;
               mediaDetails = ['${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}', ...streamLines].join('\n');
             });
