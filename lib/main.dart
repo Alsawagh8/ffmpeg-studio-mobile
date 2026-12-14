@@ -571,6 +571,69 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     }
   }
 
+  void _showAppSettingsDialog() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.settings_outlined),
+            const SizedBox(width: 8),
+            Text(ar ? 'الإعدادات' : 'Settings', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.language),
+                  title: Text(ar ? 'اللغة' : 'Language'),
+                  subtitle: Text(ar ? 'العربية (التبديل إلى English)' : 'English (Switch to العربية)'),
+                  onTap: () { Navigator.pop(ctx); widget.onToggleLang(); },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: Icon(isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined),
+                  title: Text(ar ? 'الوضع الداكن' : 'Dark Mode'),
+                  subtitle: Text(isDark ? (ar ? 'مفعّل (التبديل للوضع الفاتح)' : 'Enabled (Switch to Light)') : (ar ? 'معطّل (التبديل للوضع الداكن)' : 'Disabled (Switch to Dark)')),
+                  onTap: () { Navigator.pop(ctx); widget.onToggleTheme(); },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: Text(ar ? 'سجل الأخطاء والعمليات' : 'Error & Process Logs'),
+                  subtitle: Text(ar ? 'عرض تفاصيل آخر عملية تحويل' : 'View last FFmpeg execution output'),
+                  onTap: () { Navigator.pop(ctx); _showErrorDialog(_lastFullLog, isFullLog: true); },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.refresh),
+                  title: Text(ar ? 'إعادة ضبط الخيارات' : 'Reset Options'),
+                  subtitle: Text(ar ? 'إرجاع جميع خيارات التحويل للوضع الافتراضي' : 'Restore default conversion options'),
+                  onTap: () { Navigator.pop(ctx); _resetAllFields(); },
+                ),
+                const Divider(height: 1),
+                ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: Text(ar ? 'حول التطبيق والرخصة' : 'About & License'),
+                  subtitle: const Text('FFmpeg Studio Mobile • GNU GPL v3.0'),
+                  onTap: () { Navigator.pop(ctx); _showAboutAndLicenseDialog(); },
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          FilledButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إغلاق' : 'Close')),
+        ],
+      ),
+    );
+  }
+
   void _showAboutAndLicenseDialog() {
     const gplSummary = '''GNU GENERAL PUBLIC LICENSE
 Version 3, 29 June 2007
@@ -1168,11 +1231,11 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           appBar: AppBar(
             title: const Text('FFmpeg Studio', style: TextStyle(fontWeight: FontWeight.bold)),
             actions: [
-              IconButton(icon: const Icon(Icons.info_outline), onPressed: _showAboutAndLicenseDialog, tooltip: ar ? 'حول التطبيق والرخصة' : 'About & License'),
-              IconButton(icon: const Icon(Icons.receipt_long), onPressed: () => _showErrorDialog(_lastFullLog, isFullLog: true), tooltip: ar ? 'سجل العمليات' : 'Logs'),
-              IconButton(icon: const Icon(Icons.refresh), onPressed: _resetAllFields, tooltip: ar ? 'إعادة ضبط' : 'Reset'),
-              IconButton(icon: const Icon(Icons.brightness_6), onPressed: widget.onToggleTheme),
-              TextButton(onPressed: widget.onToggleLang, child: Text(ar ? 'EN' : 'عربي', style: const TextStyle(fontWeight: FontWeight.bold))),
+              IconButton(
+                icon: const Icon(Icons.settings_outlined),
+                tooltip: ar ? 'الإعدادات' : 'Settings',
+                onPressed: _showAppSettingsDialog,
+              ),
             ],
             bottom: TabBar(
               isScrollable: true,
@@ -1697,71 +1760,65 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       _refreshCommand();
     }
 
+    void showExtractAudioDialog() {
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.audiotrack, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  ar ? 'استخراج الصوت من الفيديو' : 'Extract Audio from Video',
+                  style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+                ),
+              ),
+            ],
+          ),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    ar
+                        ? 'اختر صيغة الاستخراج ثم اضغط «بدء التحويل» في الأسفل:'
+                        : 'Choose an audio format, then press Start below:',
+                    style: TextStyle(fontSize: 12.5, color: Theme.of(context).colorScheme.onSurfaceVariant, height: 1.4),
+                  ),
+                  const SizedBox(height: 12),
+                  FilledButton.tonalIcon(
+                    onPressed: () { Navigator.pop(ctx); applyExtractAudioPreset('original'); },
+                    icon: const Icon(Icons.bolt, size: 18),
+                    label: Text(ar ? 'الترميز الأصلي كما هو (Copy)' : 'Original Codec (Copy)'),
+                  ),
+                  const SizedBox(height: 8),
+                  OutlinedButton(onPressed: () { Navigator.pop(ctx); applyExtractAudioPreset('mp3'); }, child: const Text('MP3 (320k)')),
+                  const SizedBox(height: 8),
+                  OutlinedButton(onPressed: () { Navigator.pop(ctx); applyExtractAudioPreset('m4a'); }, child: const Text('M4A (AAC 192k)')),
+                  const SizedBox(height: 8),
+                  OutlinedButton(onPressed: () { Navigator.pop(ctx); applyExtractAudioPreset('flac'); }, child: const Text('FLAC (Lossless)')),
+                  const SizedBox(height: 8),
+                  OutlinedButton(onPressed: () { Navigator.pop(ctx); applyExtractAudioPreset('opus'); }, child: const Text('OPUS (160k)')),
+                  const SizedBox(height: 8),
+                  OutlinedButton(onPressed: () { Navigator.pop(ctx); applyExtractAudioPreset('wav'); }, child: const Text('WAV (PCM)')),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: Text(ar ? 'إلغاء' : 'Cancel')),
+          ],
+        ),
+      );
+    }
+
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Card(
-          margin: const EdgeInsets.only(bottom: 14),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.audiotrack, size: 19, color: Theme.of(context).colorScheme.primary),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        ar ? 'استخراج الصوت من الفيديو (تهيئة سريعة)' : 'Extract Audio from Video (Quick Setup)',
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  ar
-                      ? 'اختر صيغة الاستخراج ثم اضغط «بدء التحويل» في الأسفل:'
-                      : 'Choose an audio format, then press Start below:',
-                  style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.onSurfaceVariant),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    FilledButton.tonalIcon(
-                      onPressed: () => applyExtractAudioPreset('original'),
-                      icon: const Icon(Icons.bolt, size: 16),
-                      label: Text(ar ? 'الترميز الأصلي كما هو (Copy)' : 'Original Codec (Copy)', style: const TextStyle(fontSize: 12)),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => applyExtractAudioPreset('mp3'),
-                      child: const Text('MP3 (320k)', style: TextStyle(fontSize: 12)),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => applyExtractAudioPreset('m4a'),
-                      child: const Text('M4A (AAC)', style: TextStyle(fontSize: 12)),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => applyExtractAudioPreset('flac'),
-                      child: const Text('FLAC', style: TextStyle(fontSize: 12)),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => applyExtractAudioPreset('opus'),
-                      child: const Text('OPUS', style: TextStyle(fontSize: 12)),
-                    ),
-                    OutlinedButton(
-                      onPressed: () => applyExtractAudioPreset('wav'),
-                      child: const Text('WAV', style: TextStyle(fontSize: 12)),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
         _StyledDropdown<String>(
           value: audioCodec,
           decoration: InputDecoration(labelText: ar ? 'ترميز الصوت (-c:a)' : 'Audio Codec'),
@@ -1821,6 +1878,12 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           onPressed: () => audioTracks.isEmpty ? _scanTracksNow(true) : setState(() => showAudioTracksPanel = !showAudioTracksPanel),
           icon: const Icon(Icons.audiotrack),
           label: Text(ar ? 'أصوات الفيديو المتاحة (${audioTracks.length})' : 'Available Audio Tracks (${audioTracks.length})'),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.tonalIcon(
+          onPressed: showExtractAudioDialog,
+          icon: const Icon(Icons.audio_file_outlined),
+          label: Text(ar ? 'استخراج الصوت من الفيديو...' : 'Extract Audio from Video...'),
         ),
         if (showAudioTracksPanel && audioTracks.isNotEmpty) ...[
           const SizedBox(height: 8),
