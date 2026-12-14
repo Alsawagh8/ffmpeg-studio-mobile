@@ -34,40 +34,60 @@ class _StyledDropdown<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
-    final hasMatch = items.any((item) => item.enabled && item.value == value);
-    final safeValue = hasMatch ? value : null;
-
-    return InputDecorator(
-      decoration: InputDecoration(
-        labelText: labelText ?? decoration?.labelText,
-        filled: true,
-        fillColor: isDark ? const Color(0xFF181820) : Colors.grey.shade100,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
-        ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
-        ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
-        ),
-      ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: safeValue,
-          isExpanded: true,
-          menuMaxHeight: 300,
-          borderRadius: BorderRadius.circular(16),
-          dropdownColor: isDark ? const Color(0xFF1E1E28) : Colors.white,
-          icon: const Icon(Icons.arrow_drop_down),
-          items: items,
-          onChanged: onChanged,
-        ),
-      ),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        return DropdownMenu<T>(
+          width: constraints.maxWidth,
+          initialSelection: value,
+          enabled: onChanged != null,
+          label: Text(labelText ?? decoration?.labelText ?? '', overflow: TextOverflow.ellipsis),
+          menuHeight: 280,
+          requestFocusOnTap: false,
+          inputDecorationTheme: InputDecorationTheme(
+            filled: true,
+            fillColor: isDark ? const Color(0xFF181820) : Colors.grey.shade100,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
+            ),
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.35)),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(14),
+              borderSide: BorderSide(color: theme.colorScheme.primary, width: 1.5),
+            ),
+          ),
+          menuStyle: MenuStyle(
+            shape: WidgetStatePropertyAll(
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+            ),
+            elevation: const WidgetStatePropertyAll(6),
+            padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(vertical: 6)),
+            backgroundColor: WidgetStatePropertyAll(
+              isDark ? const Color(0xFF1E1E28) : Colors.white,
+            ),
+          ),
+          dropdownMenuEntries: items.map((item) {
+            String label = '';
+            if (item.child is Text) {
+              label = (item.child as Text).data ?? '';
+            }
+            return DropdownMenuEntry<T>(
+              value: item.value as T,
+              label: label,
+              enabled: item.enabled,
+              style: MenuItemButton.styleFrom(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              ),
+            );
+          }).toList(),
+          onSelected: onChanged,
+        );
+      },
     );
   }
 }
@@ -257,18 +277,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   Future<void> _cleanTempCache({bool keepThumb = true}) async {
     if (keepThumb) return;
-    final dirs = <Directory>[];
-    try { dirs.add(await getTemporaryDirectory()); } catch (_) {}
-    try { dirs.add(await getApplicationCacheDirectory()); } catch (_) {}
-    for (final d in dirs) {
-      try {
-        if (await d.exists()) {
-          await for (final entity in d.list()) {
+    try {
+      final tmp = await getTemporaryDirectory();
+      if (await tmp.exists()) {
+        await for (final entity in tmp.list()) {
+          final name = entity.path.split('/').last;
+          if (name.startsWith('preview_') || name.startsWith('ffmpeg_prep_')) {
             try { await entity.delete(recursive: true); } catch (_) {}
           }
         }
-      } catch (_) {}
-    }
+      }
+    } catch (_) {}
   }
 
   Future<void> _detectAvailableEncoders() async {
@@ -1373,7 +1392,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                 aspectRatio: 16 / 9,
                 child: Container(
                   color: Colors.black,
-                  child: Image.file(File(thumbPath), fit: BoxFit.contain),
+                  child: Image.file(File(thumbPath), fit: BoxFit.contain, cacheWidth: 480, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
                 ),
               ),
             ),
