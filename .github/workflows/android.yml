@@ -254,6 +254,10 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           name: FFmpeg Studio Mobile ${{ github.ref_name }}
-          generate_release_notes: true
+          generate_release_notes: false
+          body: |
+            ### FFmpeg Studio Mobile ${{ github.ref_name }}
+            Fast, full-featured FFmpeg & Hardware-Accelerated Media Studio for Android (ARM64).
+            - Download **`app-release.apk`** below to install on your Android device.
           files: |
             build/app/outputs/flutter-apk/app-release.apk
