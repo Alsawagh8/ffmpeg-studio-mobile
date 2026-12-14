@@ -57,7 +57,7 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 ## 📥 Installation
 
 1. Go to **[Latest Releases](../../releases/latest)**.
-2. Download **`app-release.apk`** and install it on your Android device.
+2. Download **`FFmpeg-Studio-Mobile-v*.apk`** and install it on your Android device.
 
 ## 📄 License & Privacy
 
@@ -89,7 +89,7 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 ## 📥 التثبيت
 
 1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest)**.
-2. حمّل ملف **`app-release.apk`** وثبّته على هاتفك الأندرويد.
+2. حمّل ملف **`FFmpeg-Studio-Mobile-v*.apk`** وثبّته على هاتفك الأندرويد.
 
 ## 📄 الرخصة والخصوصية
 

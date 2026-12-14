@@ -240,14 +240,17 @@ jobs:
         run: |
           flutter build apk --release
           flutter build appbundle --release
+          APP_VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+          cp build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v*.apk "build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v${APP_VER}.apk"
+          cp build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v*.aab "build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v${APP_VER}.aab"
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: FFmpeg-Studio-Mobile
           path: |
-            build/app/outputs/flutter-apk/app-release.apk
-            build/app/outputs/bundle/release/app-release.aab
+            build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v*.apk
+            build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v*.aab
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -260,4 +263,4 @@ jobs:
             Fast, full-featured FFmpeg & Hardware-Accelerated Media Studio for Android (ARM64).
             - Download **`app-release.apk`** below to install on your Android device.
           files: |
-            build/app/outputs/flutter-apk/app-release.apk
+            build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v*.apk
