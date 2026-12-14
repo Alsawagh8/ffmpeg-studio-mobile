@@ -664,7 +664,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _loadSavedOutputDir() async {
     try {
       final f = File('${(await getApplicationSupportDirectory()).path}/saved_output_dir.txt');
-      if (f.exists() && mounted) { setState(() => customOutputDir = (f.readAsString()).trim()); _refreshCommand(); }
+      if (await f.exists() && mounted) { setState(() => customOutputDir = (await f.readAsString()).trim()); _refreshCommand(); }
     } catch (_) {}
   }
 
