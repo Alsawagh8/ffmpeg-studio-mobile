@@ -11,11 +11,9 @@
   </p>
 
   <p>
-    <a href="https://github.com">
-      <img src="https://shields.io" alt="Download APK" />
-    </a>
+    <a href="https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest"><img src="https://shields.io" alt="Download APK" /></a>
     <img src="https://shields.io" alt="Android ARM64" />
-    <img src="https://shields.io" alt="Flutter & Rust" />
+    <a href="LICENSE"><img src="https://shields.io" alt="License GPLv3" /></a>
   </p>
 </div>
 
@@ -40,12 +38,13 @@
 
 ## 📥 Installation
 
-1. Go to **[Latest Releases](https://github.com)**.
+1. Go to **[Latest Releases](https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest)**.
 2. Download **`app-release.apk`** and install it on your Android device.
 
-## 📄 Privacy
+## 📄 License & Privacy
 
-All media processing happens **100% locally on your device**; no files are uploaded to any server. See **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** for full details.
+* Licensed under the **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** (compatible with bundled FFmpeg libraries).
+* All media processing happens **100% locally on your device**; no files are uploaded to any server. See **[PRIVACY_POLICY.md](PRIVACY_POLICY.md)** for full details.
 
 </div>
 
@@ -71,11 +70,12 @@ All media processing happens **100% locally on your device**; no files are uploa
 
 ## 📥 التثبيت
 
-1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.com)**.
+1. انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.comAlsawagh8/ffmpeg-studio-mobile/releases/latest)**.
 2. حمّل ملف **`app-release.apk`** وثبّته على هاتفك الأندرويد.
 
-## 📄 الخصوصية
+## 📄 الرخصة والخصوصية
 
-جميع عمليات التحويل والمعالجة تتم **محلياً بالكامل على جهازك** دون رفع أي ملفات إلى أي خادم خارجي. راجع **[سياسة الخصوصية (PRIVACY_POLICY.md)](PRIVACY_POLICY.md)** لمزيد من التفاصيل.
+* مرخّص بموجب رخصة **[GNU General Public License v3.0 (GPL-3.0)](LICENSE)** المتوافقة مع مكتبات FFmpeg المدمجة.
+* جميع عمليات التحويل والمعالجة تتم **محلياً بالكامل على جهازك** دون رفع أي ملفات إلى أي خادم خارجي. راجع **[سياسة الخصوصية (PRIVACY_POLICY.md)](PRIVACY_POLICY.md)** لمزيد من التفاصيل.
 
 </div>
