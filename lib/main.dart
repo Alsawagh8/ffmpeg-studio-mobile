@@ -506,7 +506,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final lastQuote = finalCmd.lastIndexOf(' "');
       if (lastQuote > 0) {
         final hdrFlags = ' -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv'
-            '${finalCmd.contains("-bsf:v") ? "" : " -bsf:v hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9:video_full_range_flag=0"}';
+            '${finalCmd.contains("-bsf:v") ? "" : " -bsf:v hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9:video_full_range_flag=0:mastering_display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max_cll=1000,400"}';
         finalCmd = '${finalCmd.substring(0, lastQuote)}$hdrFlags${finalCmd.substring(lastQuote)}';
       }
     }
@@ -592,6 +592,23 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               mediaDetails = ['${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}', ...streamLines].join('\n');
             });
             await _refreshCommand();
+            if (foundSubs.isNotEmpty) {
+              (() async {
+                try {
+                  final tmp = await getTemporaryDirectory();
+                  final attDir = Directory('${tmp.path}/att_${DateTime.now().millisecondsSinceEpoch}');
+                  await attDir.create(recursive: true);
+                  await Process.run(
+                    binPath,
+                    ['-y', '-probesize', '1M', '-analyzeduration', '500000', '-dump_attachment:t', '', '-i', path, '-t', '0', '-vn', '-an', '-sn', '-f', 'null', '-'],
+                    workingDirectory: attDir.path,
+                    environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
+                  );
+                  await _writeFontconfigFile(fontsDir, extraAttachDir: attDir.path);
+                  _prepDir = attDir.path;
+                } catch (_) {}
+              })();
+            }
             if (hasVideo) {
               final tmp = await getTemporaryDirectory();
               final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
@@ -888,26 +905,25 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
   }
 
   void _triggerSubAndFontsPrepare() {
-    if (subMode != 1 || inputPath.isEmpty || _prepInput == inputPath) return;
-    _prepInput = inputPath;
+    final targetIdx = selectedSubTracks.isNotEmpty ? (selectedSubTracks.toList()..sort()).first : 0;
+    final prepSig = '$inputPath|$targetIdx';
+    if (subMode != 1 || inputPath.isEmpty || _prepInput == prepSig) return;
+    _prepInput = prepSig;
     _prepFuture = () async {
       try {
         final binPath = await _findEmbeddedFfmpegBin();
         if (binPath == null) return;
-        final tmp = await getTemporaryDirectory();
-        final dir = Directory('${tmp.path}/subprep_${DateTime.now().millisecondsSinceEpoch}');
-        await dir.create(recursive: true);
-        final mapArgs = <String>[];
-        for (int i = 0; i < subTracks.length; i++) {
-          mapArgs.addAll(['-map', '0:s:$i', '${dir.path}/sub_$i.ass']);
+        final dirPath = _prepDir.isNotEmpty ? _prepDir : '${(await getTemporaryDirectory()).path}/subprep_${DateTime.now().millisecondsSinceEpoch}';
+        final dir = Directory(dirPath);
+        if (!await dir.exists()) await dir.create(recursive: true);
+        if (subTracks.isNotEmpty) {
+          await Process.run(
+            binPath,
+            ['-y', '-probesize', '500000', '-analyzeduration', '200000', '-i', inputPath, '-map', '0:s:$targetIdx', '${dir.path}/sub_$targetIdx.ass'],
+            workingDirectory: dir.path,
+            environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
+          );
         }
-        await Process.run(
-          binPath,
-          ['-y', '-probesize', '5M', '-analyzeduration', '5M', '-dump_attachment:t', '', '-i', inputPath, ...mapArgs],
-          workingDirectory: dir.path,
-          environment: {'LD_LIBRARY_PATH': File(binPath).parent.path},
-        );
-        await _writeFontconfigFile(fontsDir, extraAttachDir: dir.path);
         _prepDir = dir.path;
       } catch (_) {}
     }();
@@ -1146,9 +1162,13 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           final afterLead = cleaned.substring(lead.length);
           final trailMatch = RegExp(r'((?:\{[^}]*\}|<[^>]*>|\s)+)$').firstMatch(afterLead);
           final trail = trailMatch?.group(1) ?? '';
-          final core = afterLead.substring(0, afterLead.length - trail.length);
+          String core = afterLead.substring(0, afterLead.length - trail.length);
           if (core.isEmpty) return cleaned;
-          return '$lead\u202B$core\u200F\u202C$trail';
+          final legacyPunct = RegExp(r'^([!?؟]+)\s*([\u0600-\u06FF].*)$').firstMatch(core);
+          if (legacyPunct != null) {
+            core = '${legacyPunct.group(2)}${legacyPunct.group(1)}';
+          }
+          return '$lead\u202B\u200F$core\u200F\u202C$trail';
         }
         final outLines = content.split('\n').map((rawLine) {
           final line = rawLine.replaceAll('\r', '');
