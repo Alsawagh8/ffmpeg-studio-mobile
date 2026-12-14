@@ -317,8 +317,15 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
 
   void _resetAllFields() {
     if (!mounted) return;
+    try {
+      PaintingBinding.instance.imageCache.clear();
+      PaintingBinding.instance.imageCache.clearLiveImages();
+    } catch (_) {}
     _cleanTempCache(keepThumb: false);
     setState(() {
+      _prepInput = '';
+      _prepDir = '';
+      imgToolMode = 0;
       inputPath = '';
       thumbPath = '';
       mediaDetails = '';
@@ -572,7 +579,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               final tmp = await getTemporaryDirectory();
               final outThumb = '${tmp.path}/preview_${DateTime.now().millisecondsSinceEpoch}.jpg';
               final seekSec = dur > 4 ? (dur * 0.25).toStringAsFixed(1) : '0';
-              await Process.run(binPath, ['-y', '-ss', seekSec, '-i', path, '-frames:v', '1', '-q:v', '4', outThumb], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
+              await Process.run(binPath, ['-y', '-ss', seekSec, '-i', path, '-vf', 'scale=480:-2', '-frames:v', '1', '-q:v', '5', outThumb], environment: {'LD_LIBRARY_PATH': File(binPath).parent.path});
               if (await File(outThumb).exists() && mounted) setState(() => thumbPath = outThumb);
             }
 
