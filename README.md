@@ -20,6 +20,20 @@
 
 ---
 
+## 🎬 Demo & Screenshots / معاينة ولقطات من التطبيق
+
+https://github.comScreen_Recording_20261214_035144.mp4
+
+<div align="center">
+  <p align="center">
+    <img src="store_assets/Screenshot_20261214_035254.jpg" alt="Screenshot 1" width="30%" />
+    <img src="store_assets/Screenshot_20261214_035308.jpg" alt="Screenshot 2" width="30%" />
+    <img src="store_assets/Screenshot_20261214_035316.jpg" alt="Screenshot 3" width="30%" />
+  </p>
+</div>
+
+---
+
 <div dir="ltr" align="left">
 
 ## 🚀 Key Features
