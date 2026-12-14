@@ -547,7 +547,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       final lastQuote = finalCmd.lastIndexOf(' "');
       if (lastQuote > 0) {
         final hdrFlags = ' -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv'
-            '${finalCmd.contains("-bsf:v") ? "" : " -bsf:v hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9:video_full_range_flag=0:mastering_display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,50):max_cll=1000,400"}';
+            '${finalCmd.contains("-bsf:v") ? "" : " -bsf:v hevc_metadata=colour_primaries=9:transfer_characteristics=16:matrix_coefficients=9:video_full_range_flag=0"}';
         finalCmd = '${finalCmd.substring(0, lastQuote)}$hdrFlags${finalCmd.substring(lastQuote)}';
       }
     }
@@ -1001,13 +1001,39 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     } catch (_) {}
   }
 
-  Future<void> _writeFontconfigFile(String customDir, {String extraAttachDir = ''}) async {
+  Future<void> _writeFontconfigFile(String customDir, {String extraAttachDir = '', String activeSubFile = ''}) async {
     try {
       final dir = await getApplicationSupportDirectory();
       final cacheDir = Directory('${dir.path}/fc_cache');
       if (!await cacheDir.exists()) await cacheDir.create(recursive: true);
       final fc = File('${dir.path}/fonts.conf');
-      final extra1 = customDir.isNotEmpty ? '  <dir>$customDir</dir>\n' : '';
+      String effectiveCustomDir = customDir;
+      final subToScan = activeSubFile.isNotEmpty ? activeSubFile : subPath;
+      if (customDir.isNotEmpty && fontsCount > 80 && subToScan.isNotEmpty) {
+        try {
+          final subTxt = await File(subToScan).readAsString();
+          final needed = <String>{};
+          for (final m in RegExp(r'^Style:\s*[^,]+,([^,]+),', multiLine: true).allMatches(subTxt)) {
+            needed.add(m.group(1)!.trim().toLowerCase());
+          }
+          for (final m in RegExp(r'\\fn([^\\}]+)').allMatches(subTxt)) {
+            needed.add(m.group(1)!.trim().toLowerCase());
+          }
+          if (needed.isNotEmpty) {
+            final slimDir = Directory('${dir.path}/slim_fonts');
+            if (await slimDir.exists()) await slimDir.delete(recursive: true);
+            await slimDir.create(recursive: true);
+            for (final ent in Directory(customDir).listSync(recursive: true, followLinks: false).whereType<File>()) {
+              final bn = ent.path.split('/').last.toLowerCase();
+              if (needed.any((n) => bn.contains(n.replaceAll(' ', '')) || bn.contains(n))) {
+                try { await Link('${slimDir.path}/${ent.path.split('/').last}').create(ent.path); } catch (_) {}
+              }
+            }
+            if (slimDir.listSync().isNotEmpty) effectiveCustomDir = slimDir.path;
+          }
+        } catch (_) {}
+      }
+      final extra1 = effectiveCustomDir.isNotEmpty ? '  <dir>$effectiveCustomDir</dir>\n' : '';
       final extra2 = extraAttachDir.isNotEmpty ? '  <dir>$extraAttachDir</dir>\n' : '';
       await fc.writeAsString(
         '<?xml version="1.0"?>\n'
@@ -1205,9 +1231,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           final trail = trailMatch?.group(1) ?? '';
           String core = afterLead.substring(0, afterLead.length - trail.length);
           if (core.isEmpty) return cleaned;
-          final legacyPunct = RegExp(r'^([!?؟…]+|\.{2,})\s*([\u0600-\u06FF].*)$').firstMatch(core);
+          final legacyPunct = RegExp(r'^([!?؟،,\.;:…\*\-"\']+\s*)([\u0600-\u06FF].*)$').firstMatch(core);
           if (legacyPunct != null) {
-            core = '${legacyPunct.group(2)}${legacyPunct.group(1)}';
+            final pMarks = legacyPunct.group(1)!.trim().split('').reversed.join();
+            core = '${legacyPunct.group(2)}$pMarks';
           }
           return '$lead\u202B\u200F$core\u200F\u202C$trail';
         }
@@ -1250,6 +1277,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       if (_prepFuture != null) await _prepFuture;
       final readySub = '$_prepDir/sub_$si.ass';
       if (await File(readySub).exists()) {
+        await _writeFontconfigFile(fontsDir, extraAttachDir: _prepDir, activeSubFile: readySub);
         final fixedSub = await fixArabicSubForBurn(readySub);
         final escPath = fixedSub.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
         cmd = cmd.replaceAll('__EMB_SUB_${si}__', escPath);
@@ -1258,6 +1286,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         cmd = cmd.replaceAll("'__EMB_SUB_${si}__'", "'$escIn':si=$si");
       }
     } else if (subMode == 1 && subPath.isNotEmpty && cmd.contains('subtitles=')) {
+      await _writeFontconfigFile(fontsDir, activeSubFile: subPath);
       final fixedExtSub = await fixArabicSubForBurn(subPath);
       if (fixedExtSub != subPath) {
         final oldEsc = subPath.replaceAll('\\', '/').replaceAll(':', '\\:').replaceAll("'", "\\'");
