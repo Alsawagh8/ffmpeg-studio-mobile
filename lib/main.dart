@@ -1231,7 +1231,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           final trail = trailMatch?.group(1) ?? '';
           String core = afterLead.substring(0, afterLead.length - trail.length);
           if (core.isEmpty) return cleaned;
-          final legacyPunct = RegExp(r'^([!?؟،,\.;:…\*\-"\']+\s*)([\u0600-\u06FF].*)$').firstMatch(core);
+          final legacyPunct = RegExp(r'^([!?؟،,\.;:…\*\-"\x27]+\s*)([\u0600-\u06FF].*)$').firstMatch(core);
           if (legacyPunct != null) {
             final pMarks = legacyPunct.group(1)!.trim().split('').reversed.join();
             core = '${legacyPunct.group(2)}$pMarks';
