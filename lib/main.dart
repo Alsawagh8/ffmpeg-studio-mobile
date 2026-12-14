@@ -571,6 +571,95 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     }
   }
 
+  void _showAboutAndLicenseDialog() {
+    const gplSummary = '''GNU GENERAL PUBLIC LICENSE
+Version 3, 29 June 2007
+
+Copyright (C) 2026 Alsawagh8 — FFmpeg Studio Mobile
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version.
+
+This program is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU General Public License for more details.
+
+FFmpeg Notice:
+This application bundles unmodified FFmpeg libraries (libavcodec, libavformat, libavfilter, libavutil, libswscale, libswresample) licensed under the GNU GPL v3.0 / LGPL v2.1+.
+Full source code & license text:
+https://github.com/Alsawagh8/ffmpeg-studio-mobile''';
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.verified_user_outlined, color: Colors.teal),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                ar ? 'حول التطبيق والرخصة' : 'About & License',
+                style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ],
+        ),
+        content: SizedBox(
+          width: double.maxFinite,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'FFmpeg Studio Mobile — v1.0.0',
+                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Theme.of(context).colorScheme.primary),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  ar
+                      ? 'استوديو متكامل وسريع لتحويل وضغط الفيديو والصوت والترجمة والصور محلياً على جهازك باستخدام FFmpeg والتسريع العتادي (MediaCodec & Vulkan) دون رفع أي ملفات للإنترنت.'
+                      : 'A fast, full-featured FFmpeg & hardware-accelerated (MediaCodec & Vulkan) media studio that processes all files 100% locally on your device.',
+                  style: const TextStyle(fontSize: 13, height: 1.45),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Directionality(
+                    textDirection: TextDirection.ltr,
+                    child: SelectableText(
+                      gplSummary,
+                      style: const TextStyle(fontFamily: 'monospace', fontSize: 11.5, height: 1.4),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              showLicensePage(
+                context: context,
+                applicationName: 'FFmpeg Studio Mobile',
+                applicationVersion: 'v1.0.0',
+                applicationLegalese: '© 2026 Alsawagh8 — Licensed under GNU GPL v3.0',
+              );
+            },
+            child: Text(ar ? 'تراخيص الحزم المفتوحة' : 'Open-Source Licenses'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: Text(ar ? 'إغلاق' : 'Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _showErrorDialog(String details, {bool isFullLog = false}) {
     if (!mounted) return;
     showDialog(
@@ -1079,6 +1168,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           appBar: AppBar(
             title: const Text('FFmpeg Studio', style: TextStyle(fontWeight: FontWeight.bold)),
             actions: [
+              IconButton(icon: const Icon(Icons.info_outline), onPressed: _showAboutAndLicenseDialog, tooltip: ar ? 'حول التطبيق والرخصة' : 'About & License'),
               IconButton(icon: const Icon(Icons.receipt_long), onPressed: () => _showErrorDialog(_lastFullLog, isFullLog: true), tooltip: ar ? 'سجل العمليات' : 'Logs'),
               IconButton(icon: const Icon(Icons.refresh), onPressed: _resetAllFields, tooltip: ar ? 'إعادة ضبط' : 'Reset'),
               IconButton(icon: const Icon(Icons.brightness_6), onPressed: widget.onToggleTheme),
