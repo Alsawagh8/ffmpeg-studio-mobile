@@ -558,22 +558,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   }
 
   Future<void> _pickInputFile() async {
-    try { await FilePicker.platform.clearTemporaryFiles(); } catch (_) {}
-    final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
     String? pickedPath;
-    if (res != null && res.files.isNotEmpty) {
-      final f = res.files.single;
-      if (Platform.isAndroid && f.identifier != null && f.identifier!.startsWith('content://')) {
-        try {
-          const ch = MethodChannel('ffmpeg_studio/native');
-          final resolved = await ch.invokeMethod<String>('resolveUri', {'uri': f.identifier});
-          if (resolved != null && resolved.isNotEmpty && await File(resolved).exists()) {
-            pickedPath = resolved;
-          }
-        } catch (_) {}
-      }
-      pickedPath ??= f.path;
-    }
+    try { const ch = MethodChannel('ffmpeg_studio/native'); pickedPath = await ch.invokeMethod<String>('pickFileDirect'); } catch (_) {}
     if (pickedPath != null && pickedPath.isNotEmpty) {
       final path = pickedPath;
       setState(() {
