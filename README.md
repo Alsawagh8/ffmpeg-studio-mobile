@@ -27,7 +27,6 @@
 <div align="center">
   <p align="center">
     <img src="store_assets/Screenshot_20261214_035254.jpg" alt="Screenshot 1" width="30%" />
-    <img src="store_assets/Screenshot_20261214_035308.jpg" alt="Screenshot 2" width="30%" />
     <img src="store_assets/Screenshot_20261214_035316.jpg" alt="Screenshot 3" width="30%" />
   </p>
 </div>
