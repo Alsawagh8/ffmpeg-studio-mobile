@@ -1,6 +1,4 @@
 <div align="center">
-  <img src="store_assets/feature_graphic_1024x500.png" alt="FFmpeg Studio Mobile Banner" width="100%" />
-  <br /><br />
   <img src="assets/icon.png" alt="FFmpeg Studio Mobile Icon" width="110" />
   <h1>FFmpeg Studio Mobile</h1>
   <p>
