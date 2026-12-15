@@ -276,6 +276,12 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
                         "hdr-opt=1:repeat-headers=1:colorprim=bt2020:transfer=smpte2084:colormatrix=bt2020nc:master-display=G(13250,34500)B(7500,3000)R(34000,16000)WP(15635,16450)L(10000000,1):max-cll=1000,400".into(),
                     ]);
                 }
+            } else if vf_text.contains("bt2020") && !vf_text.contains("t=bt709") && !vf_text.contains("tonemap") {
+                args.extend([
+                    "-colorspace".into(), "bt2020nc".into(),
+                    "-color_primaries".into(), "bt2020".into(),
+                    "-color_trc".into(), "bt2020-10".into(),
+                ]);
             } else if vf_text.contains("tonemap=") || vf_text.contains("tonemapping=") || vf_text.contains("bt709") {
                 args.extend([
                     "-colorspace".into(), "bt709".into(),

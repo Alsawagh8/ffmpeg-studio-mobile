@@ -2278,9 +2278,9 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       return _wrapVulkanFilter(core);
     }
     if (autoAspectScale) {
-      return "scale='if(gte(iw,ih),$longEdge,-2)':'if(gte(iw,ih),-2,$longEdge)':flags=lanczos";
+      return "zscale=w='if(gte(iw,ih),$longEdge,-2)':h='if(gte(iw,ih),-2,$longEdge)':f=lanczos";
     }
-    return "scale=$longEdge:$shortEdge:flags=lanczos";
+    return "zscale=w=$longEdge:h=$shortEdge:f=lanczos";
   }
 
   Widget _buildFiltersTab() {
@@ -2312,6 +2312,12 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       else 'Smart Contrast & Color Enhance': 'eq=contrast=1.06:saturation=1.08:brightness=0.01',
       if (ar) 'إزالة التشابك وتنعيم الحركة (BWDIF)': 'bwdif=mode=1:parity=-1:deint=0'
       else 'Deinterlace & Smooth Motion (BWDIF)': 'bwdif=mode=1:parity=-1:deint=0',
+      if (ar) 'مساحة ألوان قياسية HD (BT.709)': 'colorspace=all=bt709:iall=bt601-6-625:fast=1'
+      else 'Standard HD Color Space (BT.709)': 'colorspace=all=bt709:iall=bt601-6-625:fast=1',
+      if (ar) 'مساحة ألوان 4K UHD (BT.2020)': 'colorspace=all=bt2020:iall=bt709:fast=1'
+      else '4K UHD Color Space (BT.2020)': 'colorspace=all=bt2020:iall=bt709:fast=1',
+      if (ar) 'تحويل دقيق إلى BT.2020 10-bit (zscale)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv'
+      else 'Precision BT.2020 10-bit (zscale)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv',
       if (ar) 'تحويل إلى HDR10 القياسي (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100'
       else 'Convert to HDR10 (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100',
       if (ar) 'تحويل HDR إلى SDR طبيعي$vkHdrTag': hdrToSdrFast
