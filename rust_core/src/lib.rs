@@ -259,7 +259,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
 
         let vf_text = req.vf_chain.trim();
         if !ev.contains("-colorspace") {
-            if vf_text.contains("smpte2084") && !vf_text.contains("tonemapping=") {
+            if vf_text.contains("smpte2084") && !vf_text.contains("tonemapping=") && !vf_text.contains("tonemap=") && !vf_text.contains("t=bt709") {
                 args.extend([
                     "-colorspace".into(), "bt2020nc".into(),
                     "-color_primaries".into(), "bt2020".into(),
