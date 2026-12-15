@@ -2931,7 +2931,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               if (availableVideoCodecs.contains('h264_mediacodec') || mergeCodec == 'h264_mediacodec')
                 DropdownMenuItem(value: 'h264_mediacodec', child: Text(ar ? 'h264_mediacodec (كرت الشاشة - سريع جداً ومتوافق)' : 'h264_mediacodec (GPU Very Fast & Compatible)')),
               if (availableVideoCodecs.contains('av1_mediacodec') || mergeCodec == 'av1_mediacodec')
-                DropdownMenuItem(value: 'av1_mediacodec', child: Text(ar ? 'av1_mediacodec (كرت الشاشة - متوسط / أبطأ من HEVC)' : 'av1_mediacodec (GPU Medium / Slower than HEVC)')),
+                DropdownMenuItem(value: 'av1_mediacodec', child: Text(ar ? 'av1_mediacodec (كرت الشاشة - متوسط السرعة)' : 'av1_mediacodec (GPU Medium Speed)')),
               DropdownMenuItem(value: 'libx264', child: Text(ar ? 'libx264 (المعالج - سريع)' : 'libx264 (CPU Fast)')),
               DropdownMenuItem(value: 'libx265', child: Text(ar ? 'libx265 (المعالج - متوسط السرعة / ضغط عالي)' : 'libx265 (CPU Medium / High Compression)')),
               DropdownMenuItem(value: 'libsvtav1', child: Text(ar ? 'libsvtav1 (المعالج - بطيء / ضغط فائق)' : 'libsvtav1 (CPU Slow / Ultra Compression)')),
