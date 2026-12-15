@@ -2663,18 +2663,45 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       return;
     }
 
-    final paths = (picked['paths'] as List<String>).where((p) => File(p).existsSync()).toList()..sort();
-    List<String> finalImgs = paths;
-    if (finalImgs.isEmpty) {
-      final uris = picked['uris'] as List<String>;
-      if (uris.isNotEmpty) {
-        final mat = await ch.invokeListMethod<String>('materializeMediaUris', {'items': uris}) ?? [];
+    final rawPaths = picked['paths'] as List<String>;
+    final rawUris = picked['uris'] as List<String>;
+    final totalCnt = rawPaths.isNotEmpty ? rawPaths.length : rawUris.length;
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => Center(
+          child: Card(
+            child: Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)),
+                  const SizedBox(width: 14),
+                  Text(ar ? 'جاري تجهيز $totalCnt صورة...' : 'Loading $totalCnt images...'),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    await Future.delayed(const Duration(milliseconds: 30));
+    try {
+      List<String> finalImgs = List<String>.from(rawPaths)..sort();
+      if (finalImgs.isEmpty && rawUris.isNotEmpty) {
+        final mat = await ch.invokeListMethod<String>('materializeMediaUris', {'items': rawUris}) ?? [];
         finalImgs = mat..sort();
       }
-    }
-    if (finalImgs.isNotEmpty) {
-      setState(() => mergeImgPaths = finalImgs);
-      await _prepareMergeImagesCommand();
+      if (finalImgs.isNotEmpty && mounted) {
+        setState(() => mergeImgPaths = finalImgs);
+        await _prepareMergeImagesCommand();
+      }
+    } finally {
+      if (mounted && Navigator.of(context, rootNavigator: true).canPop()) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
     }
   }
 
