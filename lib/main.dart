@@ -35,14 +35,23 @@ class _StyledDropdown<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    String selectedLabel = '';
+    for (final it in items) {
+      if (it.value == value && it.child is Text) {
+        selectedLabel = (it.child as Text).data ?? '';
+        break;
+      }
+    }
+    final dynamicHeight = (MediaQuery.sizeOf(context).height * 0.34).clamp(220.0, 290.0);
     return LayoutBuilder(
       builder: (context, constraints) {
         return DropdownMenu<T>(
           width: constraints.maxWidth,
-          initialSelection: value,
+          controller: TextEditingController(text: selectedLabel),
+          initialSelection: null,
           enabled: onChanged != null,
           label: Text(labelText ?? decoration?.labelText ?? '', overflow: TextOverflow.ellipsis),
-          menuHeight: 400,
+          menuHeight: dynamicHeight,
           requestFocusOnTap: false,
           inputDecorationTheme: InputDecorationTheme(
             filled: true,
@@ -82,9 +91,7 @@ class _StyledDropdown<T> extends StatelessWidget {
               enabled: item.enabled,
               style: MenuItemButton.styleFrom(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-                minimumSize: const Size(0, 36),
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               ),
             );
           }).toList(),
@@ -2107,9 +2114,15 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       children: [
         OutlinedButton.icon(
           onPressed: () async {
-            final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
-            if (res != null && res.files.single.path != null) {
-              setState(() { subPath = res.files.single.path!; subMode = 2; });
+            String? sp;
+            if (Platform.isAndroid) {
+              try { const ch = MethodChannel('ffmpeg_studio/native'); sp = await ch.invokeMethod<String>('pickFileDirect'); } catch (_) {}
+            } else {
+              final res = await FilePicker.platform.pickFiles(type: FileType.any, allowCompression: false);
+              sp = res?.files.single.path;
+            }
+            if (sp != null && sp.isNotEmpty) {
+              setState(() { subPath = sp!; subMode = 2; });
               _refreshCommand();
             }
           },
@@ -2752,8 +2765,14 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         ] else if (imgToolMode == 1) ...[
           FilledButton.icon(
             onPressed: () async {
-              final res = await FilePicker.platform.pickFiles(type: FileType.video);
-              if (res != null && res.files.single.path != null) { final vp = res.files.single.path!; setState(() => extractVideoPath = vp); await _prepareExtractFramesCommand(); }
+              String? vp;
+              if (Platform.isAndroid) {
+                try { const ch = MethodChannel('ffmpeg_studio/native'); vp = await ch.invokeMethod<String>('pickFileDirect'); } catch (_) {}
+              } else {
+                final res = await FilePicker.platform.pickFiles(type: FileType.video);
+                vp = res?.files.single.path;
+              }
+              if (vp != null && vp.isNotEmpty) { setState(() => extractVideoPath = vp!); await _prepareExtractFramesCommand(); }
             },
             icon: const Icon(Icons.video_library),
             label: Text(ar ? 'اختر فيديو لاستخراج صوره' : 'Select Video to Extract Frames'),
@@ -2859,9 +2878,15 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () async {
-                  final res = await FilePicker.platform.pickFiles(type: FileType.audio);
-                  if (res != null && res.files.single.path != null) {
-                    setState(() => mergeAudioPath = res.files.single.path!);
+                  String? ap;
+                  if (Platform.isAndroid) {
+                    try { const ch = MethodChannel('ffmpeg_studio/native'); ap = await ch.invokeMethod<String>('pickFileDirect'); } catch (_) {}
+                  } else {
+                    final res = await FilePicker.platform.pickFiles(type: FileType.audio);
+                    ap = res?.files.single.path;
+                  }
+                  if (ap != null && ap.isNotEmpty) {
+                    setState(() => mergeAudioPath = ap!);
                     await _prepareMergeImagesCommand();
                   }
                 },
