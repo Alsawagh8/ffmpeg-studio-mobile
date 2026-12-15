@@ -2468,11 +2468,24 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     }
     sb.writeln("file '${sorted.last.replaceAll("'", "'\\''")}'");
     await listFile.writeAsString(sb.toString());
-    final outVid = '${baseDir.path}/merged_images_${DateTime.now().millisecondsSinceEpoch}.mp4';
-    final vEnc = mergeCodec.contains('mediacodec') ? '-c:v $mergeCodec -b:v 8000k -pix_fmt nv12' : '-c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p';
+    final isVp9 = mergeCodec == 'libvpx-vp9';
+    final outExt = isVp9 ? 'webm' : 'mp4';
+    final outVid = '${baseDir.path}/merged_images_${DateTime.now().millisecondsSinceEpoch}.$outExt';
+    final String vEnc;
+    if (mergeCodec.contains('mediacodec')) {
+      vEnc = '-c:v $mergeCodec -b:v 8000k -pix_fmt nv12';
+    } else if (mergeCodec == 'libx265') {
+      vEnc = '-c:v libx265 -crf 22 -preset veryfast -pix_fmt yuv420p';
+    } else if (mergeCodec == 'libsvtav1') {
+      vEnc = '-c:v libsvtav1 -crf 26 -preset 6 -pix_fmt yuv420p';
+    } else if (isVp9) {
+      vEnc = '-c:v libvpx-vp9 -crf 28 -b:v 0 -cpu-used 4 -row-mt 1 -pix_fmt yuv420p';
+    } else {
+      vEnc = '-c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p';
+    }
     final fpsStr = mergeFps.trim().isEmpty ? '24' : mergeFps.trim();
     final audioIn = mergeAudioPath.isNotEmpty ? ' -i "$mergeAudioPath"' : '';
-    final audioOut = mergeAudioPath.isNotEmpty ? ' -c:a aac -b:a 192k -shortest' : '';
+    final audioOut = mergeAudioPath.isNotEmpty ? (isVp9 ? ' -c:a libopus -b:a 160k -shortest' : ' -c:a aac -b:a 192k -shortest') : '';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
       final vkInit = (useVulkanFilters && supportedFilters.contains('scale_vulkan')) ? '-init_hw_device vulkan=vk:0 -filter_hw_device vk ' : '';
@@ -2767,7 +2780,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               const DropdownMenuItem(value: 'webp', child: Text('WebP')),
               DropdownMenuItem(value: 'avif', child: Text(ar ? 'AVIF (ضغط حديث فائق)' : 'AVIF (Modern Ultra Compression)')),
               const DropdownMenuItem(value: 'jpg', child: Text('JPEG (JPG)')),
-              DropdownMenuItem(value: 'png', child: Text(ar ? 'PNG (بدون فقدان)' : 'PNG (Lossless)')),
+              DropdownMenuItem(value: 'png', child: Text(ar ? 'PNG (بدون فقدان جودة)' : 'PNG (Lossless)')),
             ],
             onChanged: (v) async { if (v != null) { setState(() => imgFormat = v); await _prepareImageCommand(); } },
           ),
@@ -2850,7 +2863,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             items: [
               DropdownMenuItem(value: 'jpg', child: Text(ar ? 'JPG جودة عالية (الأسرع والأخف)' : 'JPG High Quality (Fastest)')),
               DropdownMenuItem(value: 'webp', child: Text(ar ? 'WebP سريع (حجم صغير)' : 'WebP Fast')),
-              DropdownMenuItem(value: 'png', child: Text(ar ? 'PNG سريع (بدون فقدان)' : 'PNG Fast Lossless')),
+              DropdownMenuItem(value: 'png', child: Text(ar ? 'PNG سريع (بدون فقدان جودة)' : 'PNG Fast Lossless')),
             ],
             onChanged: (v) async { if (v != null) { setState(() => extractImgFmt = v); await _prepareExtractFramesCommand(); } },
           ),
@@ -2913,9 +2926,16 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             value: mergeCodec,
             labelText: ar ? 'ترميز الفيديو الناتج' : 'Output Video Codec',
             items: [
-              if (availableVideoCodecs.contains('hevc_mediacodec')) DropdownMenuItem(value: 'hevc_mediacodec', child: Text(ar ? 'hevc_mediacodec (كرت الشاشة - سريع جداً)' : 'hevc_mediacodec (GPU Fast)')),
-              if (availableVideoCodecs.contains('h264_mediacodec')) DropdownMenuItem(value: 'h264_mediacodec', child: Text(ar ? 'h264_mediacodec (كرت الشاشة - متوافق)' : 'h264_mediacodec (GPU)')),
+              if (availableVideoCodecs.contains('hevc_mediacodec') || mergeCodec == 'hevc_mediacodec')
+                DropdownMenuItem(value: 'hevc_mediacodec', child: Text(ar ? 'hevc_mediacodec (كرت الشاشة - سريع جداً)' : 'hevc_mediacodec (GPU Very Fast)')),
+              if (availableVideoCodecs.contains('h264_mediacodec') || mergeCodec == 'h264_mediacodec')
+                DropdownMenuItem(value: 'h264_mediacodec', child: Text(ar ? 'h264_mediacodec (كرت الشاشة - سريع جداً ومتوافق)' : 'h264_mediacodec (GPU Very Fast & Compatible)')),
+              if (availableVideoCodecs.contains('av1_mediacodec') || mergeCodec == 'av1_mediacodec')
+                DropdownMenuItem(value: 'av1_mediacodec', child: Text(ar ? 'av1_mediacodec (كرت الشاشة - متوسط / أبطأ من HEVC)' : 'av1_mediacodec (GPU Medium / Slower than HEVC)')),
               DropdownMenuItem(value: 'libx264', child: Text(ar ? 'libx264 (المعالج - سريع)' : 'libx264 (CPU Fast)')),
+              DropdownMenuItem(value: 'libx265', child: Text(ar ? 'libx265 (المعالج - متوسط السرعة / ضغط عالي)' : 'libx265 (CPU Medium / High Compression)')),
+              DropdownMenuItem(value: 'libsvtav1', child: Text(ar ? 'libsvtav1 (المعالج - بطيء / ضغط فائق)' : 'libsvtav1 (CPU Slow / Ultra Compression)')),
+              DropdownMenuItem(value: 'libvpx-vp9', child: Text(ar ? 'libvpx-vp9 (المعالج - بطيء جداً / WebM)' : 'libvpx-vp9 (CPU Very Slow / WebM)')),
             ],
             onChanged: (v) async { if (v != null) { setState(() => mergeCodec = v); await _prepareMergeImagesCommand(); } },
           ),
