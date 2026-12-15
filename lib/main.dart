@@ -42,7 +42,7 @@ class _StyledDropdown<T> extends StatelessWidget {
           initialSelection: value,
           enabled: onChanged != null,
           label: Text(labelText ?? decoration?.labelText ?? '', overflow: TextOverflow.ellipsis),
-          menuHeight: 280,
+          menuHeight: 400,
           requestFocusOnTap: false,
           inputDecorationTheme: InputDecorationTheme(
             filled: true,
@@ -82,7 +82,9 @@ class _StyledDropdown<T> extends StatelessWidget {
               enabled: item.enabled,
               style: MenuItemButton.styleFrom(
                 shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                minimumSize: const Size(0, 36),
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             );
           }).toList(),
