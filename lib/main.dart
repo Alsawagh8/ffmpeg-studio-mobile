@@ -2279,11 +2279,16 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
   Widget _buildFiltersTab() {
     final hasVkScale = useVulkanFilters && supportedFilters.contains('scale_vulkan');
     final hasVkDenoise = useVulkanFilters && supportedFilters.contains('nlmeans_vulkan');
+    final hasVkTonemap = useVulkanFilters && supportedFilters.contains('tonemap_vulkan');
     final denoiseFilter = hasVkDenoise
         ? _wrapVulkanFilter('nlmeans_vulkan=s=3.0:p=7:r=15')
         : 'hqdn3d=4.0:3.0:6.0:4.5';
+    final hdrToSdrFast = hasVkTonemap
+        ? _wrapVulkanFilter('tonemap_vulkan=tonemap=hable:desat=0:format=nv12')
+        : 'zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=bt709:p=bt709:m=bt709:r=tv:f=bilinear,eq=contrast=1.08:saturation=1.12';
     final vkScaleTag = hasVkScale ? ' (Vulkan)' : '';
     final vkDenoiseTag = hasVkDenoise ? ' (Vulkan)' : '';
+    final vkHdrTag = hasVkTonemap ? ' (Vulkan)' : '';
     final presets = <String, String>{
       if (ar) 'رفع الدقة إلى HD (720p)$vkScaleTag': _buildScaleFilter(1280, 720)
       else 'Upscale to HD (720p)$vkScaleTag': _buildScaleFilter(1280, 720),
@@ -2301,8 +2306,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       else 'Deinterlace & Smooth Motion (BWDIF)': 'bwdif=mode=1:parity=-1:deint=0',
       if (ar) 'تحويل إلى HDR10 القياسي (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100'
       else 'Convert to HDR10 (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100',
-      if (ar) 'تحويل HDR إلى SDR طبيعي': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv'
-      else 'HDR to Natural SDR': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv',
+      if (ar) 'تحويل HDR إلى SDR طبيعي$vkHdrTag': hdrToSdrFast
+      else 'HDR to Natural SDR$vkHdrTag': hdrToSdrFast,
+      if (ar) 'تحويل HDR إلى SDR سينمائي (دقة قصوى - بطيء)': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv'
+      else 'HDR to SDR Cinema (Max Quality - Slow)': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv',
     };
     return ListView(
       padding: const EdgeInsets.all(16),
