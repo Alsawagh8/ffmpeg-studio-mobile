@@ -1,7 +1,7 @@
 name: ffmpeg_studio
 description: Modern FFmpeg GUI for Android & iOS powered by Rust & Flutter
 publish_to: 'none'
-version: 1.0.3+4
+version: 1.0.4+5
 
 environment:
   sdk: '>=3.3.0 <4.0.0'
