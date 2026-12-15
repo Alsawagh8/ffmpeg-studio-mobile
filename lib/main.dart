@@ -556,9 +556,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     if (convertsToSdr && !finalCmd.contains('-color_primaries')) {
       final lastQuote = finalCmd.lastIndexOf(' "');
       if (lastQuote > 0) {
-        final isHevcOut = finalCmd.contains('hevc_mediacodec') || finalCmd.contains('libx265');
-        final sdrFlags = ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv'
-            '${(isHevcOut && !finalCmd.contains("-bsf:v")) ? " -bsf:v filter_units=remove_types=144-147" : ""}';
+        const sdrFlags = ' -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv';
         finalCmd = '${finalCmd.substring(0, lastQuote)}$sdrFlags${finalCmd.substring(lastQuote)}';
       }
     } else if (wantsHdr && finalCmd.contains('hevc_mediacodec') && !finalCmd.contains('-color_primaries')) {
@@ -2292,9 +2290,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     final denoiseFilter = hasVkDenoise
         ? _wrapVulkanFilter('nlmeans_vulkan=s=3.0:p=7:r=15')
         : 'hqdn3d=4.0:3.0:6.0:4.5';
+    const stripHdrSideData = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
     final hdrToSdrFast = hasVkTonemap
-        ? _wrapVulkanFilter('tonemap_vulkan=tonemap=hable:desat=0:format=nv12')
-        : 'zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=bt709:p=bt709:m=bt709:r=tv:f=bilinear,eq=contrast=1.08:saturation=1.12';
+        ? _wrapVulkanFilter('tonemap_vulkan=tonemap=hable:desat=0:format=nv12') + ',$stripHdrSideData'
+        : 'zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=bt709:p=bt709:m=bt709:r=tv:f=bilinear,eq=contrast=1.08:saturation=1.12,$stripHdrSideData';
     final vkScaleTag = hasVkScale ? ' (Vulkan)' : '';
     final vkDenoiseTag = hasVkDenoise ? ' (Vulkan)' : '';
     final vkHdrTag = hasVkTonemap ? ' (Vulkan)' : '';
@@ -2317,8 +2316,8 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       else 'Convert to HDR10 (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100',
       if (ar) 'تحويل HDR إلى SDR طبيعي$vkHdrTag': hdrToSdrFast
       else 'HDR to Natural SDR$vkHdrTag': hdrToSdrFast,
-      if (ar) 'تحويل HDR إلى SDR سينمائي (دقة قصوى - بطيء)': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv'
-      else 'HDR to SDR Cinema (Max Quality - Slow)': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv',
+      if (ar) 'تحويل HDR إلى SDR سينمائي (دقة قصوى - بطيء)': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL'
+      else 'HDR to SDR Cinema (Max Quality - Slow)': 'zscale=t=linear:npl=100,format=gbrpf32le,tonemap=hable,zscale=p=bt709:t=bt709:m=bt709:r=tv,sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL',
     };
     return ListView(
       padding: const EdgeInsets.all(16),
