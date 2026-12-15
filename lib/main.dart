@@ -551,8 +551,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             : '⚠️ Vulkan filters require CPU or Vulkan encoders, not MediaCodec.');
       }
     }
-    final wantsHdr = (isSourceHdr || finalCmd.contains('smpte2084')) && !finalCmd.contains('tonemap') && !finalCmd.contains('t=bt709');
-    if (wantsHdr && finalCmd.contains('hevc_mediacodec') && !finalCmd.contains('-color_primaries')) {
+    final convertsToSdr = finalCmd.contains('tonemap') || finalCmd.contains('t=bt709');
+    final wantsHdr = (isSourceHdr || finalCmd.contains('smpte2084')) && !convertsToSdr;
+    if (convertsToSdr && !finalCmd.contains('-color_primaries')) {
+      final lastQuote = finalCmd.lastIndexOf(' "');
+      if (lastQuote > 0) {
+        final isHevcOut = finalCmd.contains('hevc_mediacodec') || finalCmd.contains('libx265');
+        final sdrFlags = ' -color_primaries bt709 -color_trc bt709 -colorspace bt709 -color_range tv'
+            '${(isHevcOut && !finalCmd.contains("-bsf:v")) ? " -bsf:v filter_units=remove_types=144-147" : ""}';
+        finalCmd = '${finalCmd.substring(0, lastQuote)}$sdrFlags${finalCmd.substring(lastQuote)}';
+      }
+    } else if (wantsHdr && finalCmd.contains('hevc_mediacodec') && !finalCmd.contains('-color_primaries')) {
       final lastQuote = finalCmd.lastIndexOf(' "');
       if (lastQuote > 0) {
         final hdrFlags = ' -color_primaries bt2020 -color_trc smpte2084 -colorspace bt2020nc -color_range tv'
