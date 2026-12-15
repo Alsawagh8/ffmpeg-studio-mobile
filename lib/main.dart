@@ -2312,12 +2312,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       else 'Smart Contrast & Color Enhance': 'eq=contrast=1.06:saturation=1.08:brightness=0.01',
       if (ar) 'إزالة التشابك وتنعيم الحركة (BWDIF)': 'bwdif=mode=1:parity=-1:deint=0'
       else 'Deinterlace & Smooth Motion (BWDIF)': 'bwdif=mode=1:parity=-1:deint=0',
-      if (ar) 'مساحة ألوان قياسية HD (BT.709)': 'colorspace=all=bt709:iall=bt601-6-625:fast=1'
-      else 'Standard HD Color Space (BT.709)': 'colorspace=all=bt709:iall=bt601-6-625:fast=1',
-      if (ar) 'مساحة ألوان 4K UHD (BT.2020)': 'colorspace=all=bt2020:iall=bt709:fast=1'
-      else '4K UHD Color Space (BT.2020)': 'colorspace=all=bt2020:iall=bt709:fast=1',
-      if (ar) 'تحويل دقيق إلى BT.2020 10-bit (zscale)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv'
-      else 'Precision BT.2020 10-bit (zscale)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv',
+      if (ar) 'تحويل مساحة الألوان (BT.709)': 'zscale=t=bt709:p=bt709:m=bt709:r=tv'
+      else 'Convert Color Space (BT.709)': 'zscale=t=bt709:p=bt709:m=bt709:r=tv',
+      if (ar) 'تحويل مساحة الألوان (BT.2020 - نطاق واسع / أفضل لـ 4K)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv'
+      else 'Convert Color Space (BT.2020 - Wide Gamut / Best for 4K)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=bt2020-10:p=bt2020:m=bt2020nc:r=tv',
       if (ar) 'تحويل إلى HDR10 القياسي (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100'
       else 'Convert to HDR10 (BT.2020 PQ)': 'zscale=tin=bt709:pin=bt709:min=bt709:rin=tv:t=smpte2084:p=bt2020:m=bt2020nc:r=tv:npl=100',
       if (ar) 'تحويل HDR إلى SDR طبيعي$vkHdrTag': hdrToSdrFast
@@ -2530,7 +2528,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           title: Text(ar ? 'الوصول إلى ألبومات الصور' : 'Photo Library Access'),
           content: Text(
             ar
-                ? 'لعرض مجلدات الصور والفريمات تلقائياً واختيارها بلمسة واحدة، يحتاج التطبيق إلى إذن الوصول للصور.\n\nيمكنك تفعيل الإذن من الإعدادات، أو المتابعة مباشرةً باستخدام منتقي النظام اليدوي.'
+                ? 'لعرض مجلدات الصور والإطارات تلقائياً واختيارها بلمسة واحدة، يحتاج التطبيق إلى إذن الوصول للصور.\n\nيمكنك تفعيل الإذن من الإعدادات، أو المتابعة مباشرةً باستخدام منتقي النظام اليدوي.'
                 : 'To automatically display and select your image and frame folders with one tap, the app needs Photos access.\n\nYou can enable it in Settings, or continue directly using the manual system picker.',
             style: const TextStyle(height: 1.45),
           ),
@@ -2576,7 +2574,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       if (paths.isNotEmpty || uris.isNotEmpty) {
         seenKeys.add(key);
         final low = '${name.toLowerCase()} ${key.toLowerCase()}';
-        folders.add({'key': key, 'name': name, 'paths': paths, 'uris': uris, 'isFrame': low.contains('frame') || low.contains('فريم')});
+        folders.add({'key': key, 'name': name, 'paths': paths, 'uris': uris, 'isFrame': low.contains('frame') || low.contains('فريم') || low.contains('إطار')});
       }
     }
 
@@ -2593,7 +2591,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               seenKeys.add(sub.path);
               final name = sub.path.split('/').last;
               final low = name.toLowerCase();
-              folders.add({'key': sub.path, 'name': name, 'paths': imgs, 'uris': <String>[], 'isFrame': low.contains('frame') || low.contains('فريم')});
+              folders.add({'key': sub.path, 'name': name, 'paths': imgs, 'uris': <String>[], 'isFrame': low.contains('frame') || low.contains('فريم') || low.contains('إطار')});
             }
           }
         } catch (_) {}
@@ -2663,7 +2661,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                   child: Text(item['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: isFrame ? FontWeight.bold : FontWeight.w500)),
                 ),
                 subtitle: Text(
-                  ar ? '$count صورة${isFrame ? " • مجلد فريمات" : ""}' : '$count images${isFrame ? " • Frames" : ""}',
+                  ar ? '$count صورة${isFrame ? " • مجلد إطارات" : ""}' : '$count images${isFrame ? " • Frames" : ""}',
                   style: TextStyle(fontSize: 12, color: isFrame ? Colors.amber.shade800 : null),
                 ),
                 trailing: const Icon(Icons.touch_app, size: 18),
@@ -2735,7 +2733,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         SegmentedButton<int>(
           segments: [
             ButtonSegment(value: 0, label: Text(ar ? 'تحويل صورة' : 'Convert', style: const TextStyle(fontSize: 12))),
-            ButtonSegment(value: 1, label: Text(ar ? 'استخراج فريمات' : 'Extract Frames', style: const TextStyle(fontSize: 12))),
+            ButtonSegment(value: 1, label: Text(ar ? 'استخراج إطارات' : 'Extract Frames', style: const TextStyle(fontSize: 12))),
             ButtonSegment(value: 2, label: Text(ar ? 'دمج صور لفيديو' : 'Images -> Video', style: const TextStyle(fontSize: 12))),
           ],
           selected: {imgToolMode},
@@ -2830,18 +2828,18 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             Center(child: Directionality(textDirection: TextDirection.ltr, child: Text(cleanVidName, textAlign: TextAlign.center, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13), maxLines: 1, overflow: TextOverflow.ellipsis))),
             if (extractTotalFrames > 0) ...[
               const SizedBox(height: 4),
-              Center(child: Text(ar ? 'إجمالي الفريمات: $extractTotalFrames فريم' : 'Total Frames: $extractTotalFrames frames', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
+              Center(child: Text(ar ? 'إجمالي الإطارات: $extractTotalFrames إطار' : 'Total Frames: $extractTotalFrames frames', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13))),
             ],
           ],
           const SizedBox(height: 14),
           _StyledDropdown<String>(
             value: extractFpsMode,
-            labelText: ar ? 'معدل استخراج الفريمات' : 'Frame Extraction Rate',
+            labelText: ar ? 'معدل استخراج الإطارات' : 'Frame Extraction Rate',
             items: [
-              DropdownMenuItem(value: 'all', child: Text(ar ? 'كل الفريمات (All Frames)' : 'All Frames')),
-              DropdownMenuItem(value: '1', child: Text(ar ? 'فريم واحد كل ثانية (1 fps)' : '1 frame/sec (1 fps)')),
-              DropdownMenuItem(value: '5', child: Text(ar ? '5 فريمات في الثانية (5 fps)' : '5 frames/sec (5 fps)')),
-              DropdownMenuItem(value: '10', child: Text(ar ? '10 فريمات في الثانية (10 fps)' : '10 frames/sec (10 fps)')),
+              DropdownMenuItem(value: 'all', child: Text(ar ? 'كل الإطارات' : 'All Frames')),
+              DropdownMenuItem(value: '1', child: Text(ar ? 'إطار واحد كل ثانية (1 fps)' : '1 frame/sec (1 fps)')),
+              DropdownMenuItem(value: '5', child: Text(ar ? '5 إطارات في الثانية (5 fps)' : '5 frames/sec (5 fps)')),
+              DropdownMenuItem(value: '10', child: Text(ar ? '10 إطارات في الثانية (10 fps)' : '10 frames/sec (10 fps)')),
             ],
             onChanged: (v) async { if (v != null) { setState(() => extractFpsMode = v); await _prepareExtractFramesCommand(); } },
           ),
@@ -2905,7 +2903,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             const SizedBox(height: 8),
             TextFormField(
               initialValue: mergeFps,
-              decoration: InputDecoration(labelText: ar ? 'أدخل عدد الفريمات المخصص (مثال: 23.976 أو 15)' : 'Custom FPS (e.g. 23.976 or 15)'),
+              decoration: InputDecoration(labelText: ar ? 'أدخل عدد الإطارات في الثانية (مثال: 23.976 أو 15)' : 'Custom FPS (e.g. 23.976 or 15)'),
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
               onChanged: (v) async { mergeFps = v; await _prepareMergeImagesCommand(); },
             ),
@@ -3017,7 +3015,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                                   ),
                                 ),
                                 Text(
-                                  ar ? '${sorted.length} فريم • ${estSec}ث' : '${sorted.length} frames • ${estSec}s',
+                                  ar ? '${sorted.length} إطار • ${estSec}ث' : '${sorted.length} frames • ${estSec}s',
                                   style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w600, color: Colors.amber.shade900),
                                 ),
                               ],
