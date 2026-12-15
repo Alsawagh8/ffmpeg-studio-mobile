@@ -2526,10 +2526,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         builder: (_) => Center(child: Card(child: Padding(padding: const EdgeInsets.all(20), child: Row(mainAxisSize: MainAxisSize.min, children: [const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5)), const SizedBox(width: 14), Text(ar ? 'جاري فحص مجلدات الصور...' : 'Scanning image folders...')])))),
       );
     }
-    try {
     const ch = MethodChannel('ffmpeg_studio/native');
-    final rawFolders = await ch.invokeListMethod<Map>('scanImageFolders') ?? [];
     final folders = <Map<String, dynamic>>[];
+    try {
+    final rawFolders = await ch.invokeListMethod<Map>('scanImageFolders') ?? [];
     final seenKeys = <String>{};
 
     for (final rf in rawFolders) {
