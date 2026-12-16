@@ -1,4 +1,4 @@
-import 'dart:typed_data';
+import 'dart:async';
 import 'dart:ui' as ui;
 import 'dart:io';
 import 'package:flutter/material.dart';
@@ -2496,7 +2496,9 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     bool isPortrait = false;
     try {
       final firstBytes = await File(sorted.first).readAsBytes();
-      final decodedImg = await ui.decodeImageFromList(firstBytes);
+      final completer = Completer<ui.Image>();
+      ui.decodeImageFromList(firstBytes, (img) => completer.complete(img));
+      final decodedImg = await completer.future;
       isPortrait = decodedImg.height > decodedImg.width;
       decodedImg.dispose();
     } catch (_) {}
