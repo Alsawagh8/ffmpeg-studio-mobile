@@ -2299,7 +2299,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     const stripHdrSideData = 'sidedata=mode=delete:type=MASTERING_DISPLAY_METADATA,sidedata=mode=delete:type=CONTENT_LIGHT_LEVEL';
     final hdrToSdrFast = hasVkTonemap
         ? _wrapVulkanFilter('tonemap_vulkan=tonemap=hable:desat=0:format=nv12') + ',$stripHdrSideData'
-        : 'zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=bt709:p=bt709:m=bt709:r=tv:f=bilinear,eq=contrast=1.08:saturation=1.12,$stripHdrSideData';
+        : 'zscale=tin=smpte2084:pin=bt2020:min=bt2020nc:t=bt709:p=bt709:m=bt709:r=tv:f=bilinear,$stripHdrSideData';
     final vkScaleTag = hasVkScale ? ' (Vulkan)' : '';
     final vkDenoiseTag = hasVkDenoise ? ' (Vulkan)' : '';
     final vkHdrTag = hasVkTonemap ? ' (Vulkan)' : '';
