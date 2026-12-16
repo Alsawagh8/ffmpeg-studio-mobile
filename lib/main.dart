@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -535,6 +536,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       'is_arabic': ar,
     });
     String finalCmd = res.preview;
+    final inLow = inputPath.toLowerCase();
+    final hasMovText = inLow.endsWith('.mp4') || inLow.endsWith('.m4v') || inLow.endsWith('.mov') || subTracks.any((t) => t.toLowerCase().contains('mov_text'));
+    if (finalCmd.trimRight().endsWith('.mkv"') && hasMovText && finalCmd.contains('-c:s copy')) {
+      finalCmd = finalCmd.replaceAll('-c:s copy', '-c:s srt');
+    }
     final extraWarns = <String>[];
     final usesVkFilter = finalCmd.contains('_vulkan');
     final usesVkCodec = videoCodec.toLowerCase().contains('_vulkan') && decompCodec.isEmpty;
@@ -2466,7 +2472,8 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       sb.writeln("file '$safeP'");
       sb.writeln("duration $durPerFrame");
     }
-    sb.writeln("file '${sorted.last.replaceAll("'", "'\\''")}'");
+    sb.writeln("file '${sorted.last.replaceAll("'", "'\''")}'");
+    sb.writeln("duration $durPerFrame");
     await listFile.writeAsString(sb.toString());
     final isVp9 = mergeCodec == 'libvpx-vp9';
     final outExt = isVp9 ? 'webm' : 'mp4';
@@ -2483,13 +2490,22 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     } else {
       vEnc = '-c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p';
     }
-    final fpsStr = mergeFps.trim().isEmpty ? '24' : mergeFps.trim();
+    final outFpsStr = fpsVal < 1.0 ? '24' : (mergeFps.trim().isEmpty ? '24' : mergeFps.trim());
     final audioIn = mergeAudioPath.isNotEmpty ? ' -i "$mergeAudioPath"' : '';
     final audioOut = mergeAudioPath.isNotEmpty ? (isVp9 ? ' -c:a libopus -b:a 160k -shortest' : ' -c:a aac -b:a 192k -shortest') : '';
+    bool isPortrait = false;
+    try {
+      final firstBytes = await File(sorted.first).readAsBytes();
+      final decodedImg = await ui.decodeImageFromList(firstBytes);
+      isPortrait = decodedImg.height > decodedImg.width;
+      decodedImg.dispose();
+    } catch (_) {}
+    final int targetW = isPortrait ? 1080 : 1920;
+    final int targetH = isPortrait ? 1920 : 1080;
+    final String scalePadFilter = 'scale=$targetW:$targetH:force_original_aspect_ratio=decrease,pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
-      final vkInit = (useVulkanFilters && supportedFilters.contains('scale_vulkan')) ? '-init_hw_device vulkan=vk:0 -filter_hw_device vk ' : '';
-      cmdCtrl.text = 'ffmpeg -y $vkInit-f concat -safe 0 -i "${listFile.path}"$audioIn -vf "${(useVulkanFilters && supportedFilters.contains('scale_vulkan')) ? "format=nv12,hwupload,scale_vulkan=trunc(iw/2)*2:trunc(ih/2)*2,hwdownload,format=nv12" : "scale=trunc(iw/2)*2:trunc(ih/2)*2"}" -r $fpsStr $vEnc$audioOut "$outVid"';
+      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "$scalePadFilter" -r $outFpsStr $vEnc$audioOut "$outVid"';
       statusText = '';
     });
   }
@@ -2897,6 +2913,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             value: mergeFpsPreset,
             labelText: ar ? 'سرعة الإطارات (FPS)' : 'Framerate (FPS)',
             items: [
+              DropdownMenuItem(value: '0.2', child: Text(ar ? '🖼️ ألبوم صور: 5 ثوانٍ لكل صورة (0.2 fps)' : '🖼️ Slideshow: 5s per image (0.2 fps)')),
+              DropdownMenuItem(value: '0.33', child: Text(ar ? '🖼️ ألبوم صور: 3 ثوانٍ لكل صورة (0.33 fps)' : '🖼️ Slideshow: 3s per image (0.33 fps)')),
+              DropdownMenuItem(value: '0.5', child: Text(ar ? '🖼️ ألبوم صور: ثانيتان لكل صورة (0.5 fps)' : '🖼️ Slideshow: 2s per image (0.5 fps)')),
+              DropdownMenuItem(value: '1', child: Text(ar ? '🖼️ عرض صور: ثانية لكل صورة (1 fps)' : '🖼️ Slideshow: 1s per image (1 fps)')),
               DropdownMenuItem(value: '23.976', child: Text(ar ? '23.976 fps (سينما / أنمي أصلي)' : '23.976 fps (Cinema / Anime)')),
               DropdownMenuItem(value: '24', child: Text(ar ? '24 fps (سينما)' : '24 fps (Cinema)')),
               const DropdownMenuItem(value: '25', child: Text('25 fps (PAL)')),
