@@ -2504,10 +2504,11 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     } catch (_) {}
     final int targetW = isPortrait ? 1080 : 1920;
     final int targetH = isPortrait ? 1920 : 1080;
-    final String scalePadFilter = 'scale=$targetW:$targetH:force_original_aspect_ratio=decrease,pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p';
+    final String scalePadFilter = 'scale=$targetW:$targetH:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p';
+    final String bt709Tags = isVp9 ? '' : ' -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
-      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "$scalePadFilter" -r $outFpsStr $vEnc$audioOut "$outVid"';
+      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "$scalePadFilter" -r $outFpsStr $vEnc$bt709Tags$audioOut "$outVid"';
       statusText = '';
     });
   }
