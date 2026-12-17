@@ -806,7 +806,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'FFmpeg Studio Mobile — v1.0.7',
+                  'FFmpeg Studio Mobile — v1.0.8',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Theme.of(context).colorScheme.primary),
                 ),
                 const SizedBox(height: 8),
@@ -842,7 +842,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               showLicensePage(
                 context: context,
                 applicationName: 'FFmpeg Studio Mobile',
-                applicationVersion: 'v1.0.7',
+                applicationVersion: 'v1.0.8',
                 applicationLegalese: '© 2026 Alsawagh8 — Licensed under GNU GPL v3.0',
               );
             },
@@ -1610,9 +1610,11 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
 
   void _autoFixFormatCompatibility() {
     final f = format.toLowerCase();
+    final vcL = videoCodec.toLowerCase();
     setState(() {
-      if (f == 'webm') {
-        final vcL = videoCodec.toLowerCase();
+      if (vcL.startsWith('prores')) {
+        if (f != 'mov' && f != 'mkv') format = 'mov';
+      } else if (f == 'webm') {
         if (!(vcL.contains('vp8') || vcL.contains('vp9') || vcL.contains('av1'))) {
           videoCodec = 'libsvtav1';
           preset = '6';
@@ -1628,11 +1630,91 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       } else if (f == 'avif') {
         videoCodec = 'libsvtav1'; audioCodec = 'none';
       } else if (f == 'mp4' || f == 'm4a') {
+        if (vcL.contains('vp8') || vcL.contains('vp9') || vcL.contains('theora') || vcL.contains('wmv')) {
+          format = 'mkv';
+        }
         final acL = audioCodec.toLowerCase();
         if (!['copy', 'aac', 'libmp3lame', 'ac3', 'eac3', 'alac', 'flac', 'libopus', 'none'].contains(acL)) audioCodec = 'aac';
       }
     });
     _refreshCommand();
+  }
+
+  Future<void> _showCodecWarningPopupIfNeeded() async {
+    if (!mounted || warnings.isEmpty) return;
+    final primaryClr = Theme.of(context).colorScheme.primary;
+    final exactMsg = warnings.map((w) => w.replaceFirst(RegExp(r'^⚠️\s*'), '')).join('\n');
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: primaryClr.withValues(alpha: 0.55), width: 1.5),
+        ),
+        titlePadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+        title: Column(
+          children: [
+            Align(
+              alignment: Alignment.topRight,
+              child: IconButton(
+                icon: const Icon(Icons.close, size: 22),
+                padding: EdgeInsets.zero,
+                constraints: const BoxConstraints(),
+                onPressed: () => Navigator.pop(ctx),
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: primaryClr.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.info_outline_rounded, color: primaryClr, size: 34),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              ar ? 'تنبيه توافق الترميز' : 'Codec Compatibility Notice',
+              style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        content: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: primaryClr.withValues(alpha: 0.25)),
+          ),
+          child: Text(
+            exactMsg,
+            textAlign: TextAlign.center,
+            style: const TextStyle(fontSize: 13.5, height: 1.5),
+          ),
+        ),
+        actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
+        actions: [
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton.icon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(double.infinity, 44),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              ),
+              onPressed: () {
+                Navigator.pop(ctx);
+                _autoFixFormatCompatibility();
+              },
+              icon: const Icon(Icons.auto_fix_high_rounded, size: 18),
+              label: Text(
+                ar ? 'ضبط تلقائي' : 'Auto-Fix',
+                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildGeneralTab() {
@@ -1816,7 +1898,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             value: videoCodec,
             decoration: InputDecoration(labelText: ar ? 'ترميز الفيديو (-c:v)' : 'Video Codec (-c:v)'),
             items: codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-            onChanged: isDecomp ? null : (v) {
+            onChanged: isDecomp ? null : (v) async {
             if (v != null) {
               setState(() {
                 videoCodec = v;
@@ -1827,7 +1909,8 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                   customCrf = false;
                 }
               });
-              _refreshCommand();
+              await _refreshCommand();
+              await _showCodecWarningPopupIfNeeded();
             }
           },
           ),
