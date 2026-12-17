@@ -127,9 +127,14 @@ pub fn check_compatibility(fmt_raw: &str, vcodec_raw: &str, acodec_raw: &str, is
             warns.push(if is_ar { "⚠️ حاوية WebM لا تعمل إلا مع ترميزات الصوت: libopus أو vorbis فقط (أو اختر none بدون صوت).".into() } else { "⚠️ WebM only works with libopus or vorbis audio codecs (or none).".into() });
         } else if (fmt == "mp4" || fmt == "m4a")
             && ac != "copy"
-            && !["aac", "libmp3lame", "mp3", "ac3", "eac3", "alac", "flac", "libopus", "opus"].contains(&ac.as_str())
+            && !["aac", "libmp3lame", "mp3", "ac3", "eac3", "alac", "flac", "libopus", "opus", "dts"].contains(&ac.as_str())
         {
             warns.push(if is_ar { "⚠️ حاوية MP4/M4A لا تدعم ترميز الصوت المختار (يفضّل aac أو libopus أو ac3).".into() } else { "⚠️ MP4/M4A container does not support this audio codec (use aac, libopus, or ac3).".into() });
+        } else if fmt == "mov"
+            && ac != "copy"
+            && !["aac", "alac", "pcm_s16le", "pcm_s24le", "ac3", "eac3", "libmp3lame", "mp3"].contains(&ac.as_str())
+        {
+            warns.push(if is_ar { "⚠️ حاوية MOV لا تدعم ترميز الصوت المختار مثل libopus (يفضّل aac أو alac أو pcm_s16le).".into() } else { "⚠️ MOV container does not support this audio codec such as libopus (use aac, alac, or pcm_s16le).".into() });
         }
     }
     warns

@@ -243,6 +243,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   int subMode = 2;
   List<String> audioTracks = [];
   int detectedVideoHeight = 0;
+  List<MapEntry<String, String>> extraVideoEncoders = [];
+  List<MapEntry<String, String>> extraAudioEncoders = [];
+  List<MapEntry<String, String>> allFfmpegFilters = [];
   Set<int> selectedAudioTracks = {};
   bool showAudioTracksPanel = false;
   bool showSubTracksDropdown = false;
@@ -368,6 +371,39 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         for (final fname in ['scale_vulkan', 'nlmeans_vulkan', 'gblur_vulkan', 'cas', 'zscale', 'hqdn3d', 'bwdif']) {
           if (fOut.contains(fname)) fSet.add(fname);
         }
+        final parsedFilters = <MapEntry<String, String>>[];
+        for (final line in fOut.split('\n')) {
+          final mF = RegExp(r'^\s*[T\.S\.C\.]{3}\s+([a-zA-Z0-9_]+)\s+(?:V|A|N)->(?:V|A|N)\s+(.*)\$').firstMatch(line);
+          if (mF != null) {
+            final fName = mF.group(1)!.trim();
+            final fDesc = mF.group(2)!.trim();
+            parsedFilters.add(MapEntry(fName, fDesc));
+          }
+        }
+        if (parsedFilters.isNotEmpty) {
+          allFfmpegFilters = parsedFilters;
+        }
+      } catch (_) {}
+      try {
+        final re = await Process.run(bin, ['-hide_banner', '-encoders'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
+        final eOut = '${re.stdout}\n${re.stderr}';
+        final vList = <MapEntry<String, String>>[];
+        final aList = <MapEntry<String, String>>[];
+        for (final line in eOut.split('\n')) {
+          final mE = RegExp(r'^\s*([VA])[F\.S\.X\.B\.D\.]{5}\s+([a-zA-Z0-9_\-]+)\s+(.*)\$').firstMatch(line);
+          if (mE != null) {
+            final kind = mE.group(1)!;
+            final encName = mE.group(2)!.trim();
+            final encDesc = mE.group(3)!.trim();
+            if (kind == 'V') {
+              vList.add(MapEntry(encName, encDesc));
+            } else if (kind == 'A') {
+              aList.add(MapEntry(encName, encDesc));
+            }
+          }
+        }
+        if (vList.isNotEmpty) extraVideoEncoders = vList;
+        if (aList.isNotEmpty) extraAudioEncoders = aList;
       } catch (_) {}
     }
     if (!mounted) return;
@@ -1649,28 +1685,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
 
   void _autoFixFormatCompatibility() {
     var f = format.toLowerCase();
-    var vcL = videoCodec.toLowerCase();
+    var vcL = videoCodec.split(' ').first.toLowerCase();
     var acL = audioCodec.split(' ').first.toLowerCase();
     setState(() {
-      if (vcL.startsWith('prores')) {
-        if (f != 'mov' && f != 'mkv') {
-          format = 'mov';
-          f = 'mov';
-        }
-        bitDepth = '10';
-        chroma = vcL.contains('4444') ? '444' : '422';
-      } else if (vcL.contains('vp8') || vcL == 'libvpx') {
-        if (f != 'webm' && f != 'mkv') {
-          format = 'webm';
-          f = 'webm';
-        }
-      } else if (f == 'webm') {
-        if (!(vcL.contains('vp8') || vcL == 'libvpx' || vcL.contains('vp9') || vcL.contains('av1'))) {
-          videoCodec = 'libsvtav1';
-          vcL = 'libsvtav1';
-          preset = '6';
-        }
-      } else if (f == 'gif') {
+      if (f == 'gif') {
         videoCodec = 'gif'; vcL = 'gif'; audioCodec = 'none'; acL = 'none';
       } else if (f == 'apng') {
         videoCodec = 'apng'; vcL = 'apng'; audioCodec = 'none'; acL = 'none';
@@ -1678,26 +1696,67 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         videoCodec = 'libwebp'; vcL = 'libwebp'; audioCodec = 'none'; acL = 'none';
       } else if (f == 'avif') {
         videoCodec = 'libsvtav1'; vcL = 'libsvtav1'; audioCodec = 'none'; acL = 'none';
-      } else if (f == 'mp4' || f == 'm4a' || f == 'mov' || f == 'avi' || f == 'flv' || f == '3gp' || f == 'ts') {
-        if (vcL.contains('vp9') || vcL.contains('theora') || vcL.contains('wmv')) {
-          format = 'mkv';
-          f = 'mkv';
+      } else if (f == 'mp3') {
+        audioCodec = 'libmp3lame'; acL = 'libmp3lame';
+      } else if (f == 'opus') {
+        audioCodec = 'libopus'; acL = 'libopus';
+      } else if (f == 'flac') {
+        audioCodec = 'flac'; acL = 'flac';
+      } else if (f == 'wav' || f == 'aiff') {
+        audioCodec = 'pcm_s16le'; acL = 'pcm_s16le';
+      } else if (f == 'ogg') {
+        if (!['libopus', 'vorbis', 'flac'].contains(acL)) { audioCodec = 'libopus'; acL = 'libopus'; }
+      } else if (f == 'ac3') {
+        audioCodec = 'ac3'; acL = 'ac3';
+      } else if (vcL.startsWith('prores')) {
+        if (f != 'mov' && f != 'mkv') { format = 'mov'; f = 'mov'; }
+        bitDepth = '10';
+        chroma = videoCodec.contains('4444') ? '444' : '422';
+      } else if (vcL == 'libvpx' || vcL.contains('vp8')) {
+        if (f != 'webm' && f != 'mkv') { format = 'webm'; f = 'webm'; }
+      } else if (vcL.contains('vp9') || vcL.startsWith('ffv1') || vcL == 'wmv2') {
+        if (!['mkv', 'webm', 'avi'].contains(f) || (vcL.startsWith('ffv1') && f == 'webm') || (vcL == 'wmv2' && f == 'webm')) {
+          format = 'mkv'; f = 'mkv';
+        }
+      } else if (f == 'webm') {
+        if (!(vcL == 'libvpx' || vcL.contains('vp8') || vcL.contains('vp9') || vcL.contains('av1') || vcL.startsWith('none'))) {
+          videoCodec = 'libsvtav1'; vcL = 'libsvtav1'; preset = '6';
+        }
+      } else if (f == 'mov') {
+        if (vcL != 'copy' && !vcL.startsWith('none') && !(vcL.startsWith('prores') || vcL.contains('264') || vcL.contains('265') || vcL.contains('hevc') || vcL == 'mpeg4' || vcL == 'mpeg2video')) {
+          format = 'mkv'; f = 'mkv';
+        }
+      } else if (f == 'ts') {
+        if (vcL != 'copy' && !vcL.startsWith('none') && !(vcL.contains('264') || vcL.contains('265') || vcL.contains('hevc') || vcL == 'mpeg2video')) {
+          format = 'mkv'; f = 'mkv';
+        }
+      } else if (f == '3gp' || f == 'flv') {
+        if (vcL != 'copy' && !vcL.startsWith('none') && !(vcL.contains('264') || vcL == 'mpeg4')) {
+          format = 'mp4'; f = 'mp4';
+        }
+      } else if (f == 'avi') {
+        if (vcL != 'copy' && !vcL.startsWith('none') && !(vcL == 'mpeg4' || vcL == 'mpeg2video' || vcL.contains('264') || vcL == 'wmv2' || vcL.startsWith('ffv1'))) {
+          format = 'mkv'; f = 'mkv';
         }
       }
 
       if (f == 'webm') {
-        if (!['libopus', 'opus', 'libvorbis', 'vorbis', 'none'].contains(acL)) {
-          audioCodec = 'libopus';
-        }
+        if (!['libopus', 'opus', 'libvorbis', 'vorbis', 'none'].contains(acL)) { audioCodec = 'libopus'; }
+      } else if (f == 'mov') {
+        if (!['copy', 'aac', 'alac', 'pcm_s16le', 'pcm_s24le', 'ac3', 'eac3', 'libmp3lame', 'mp3', 'none'].contains(acL)) { audioCodec = 'aac'; }
       } else if (f == 'mp4' || f == 'm4a') {
-        if (!['copy', 'aac', 'libmp3lame', 'mp3', 'ac3', 'eac3', 'alac', 'flac', 'libopus', 'opus', 'none'].contains(acL)) {
-          audioCodec = 'aac';
-        }
+        if (!['copy', 'aac', 'libmp3lame', 'mp3', 'ac3', 'eac3', 'alac', 'flac', 'libopus', 'opus', 'dts', 'none'].contains(acL)) { audioCodec = 'aac'; }
+      } else if (f == 'avi') {
+        if (!['copy', 'libmp3lame', 'mp3', 'ac3', 'eac3', 'pcm_s16le', 'pcm_s24le', 'dts', 'none'].contains(acL)) { audioCodec = 'libmp3lame'; }
+      } else if (f == 'ts') {
+        if (!['copy', 'aac', 'libmp3lame', 'mp3', 'ac3', 'eac3', 'dts', 'none'].contains(acL)) { audioCodec = 'aac'; }
+      } else if (f == '3gp' || f == 'flv') {
+        if (!['copy', 'aac', 'libmp3lame', 'mp3', 'none'].contains(acL)) { audioCodec = 'aac'; }
       }
 
-      final only8 = vcL.contains('h264_mediacodec') || vcL.contains('av1_mediacodec') || vcL.contains('vp8') || vcL == 'libvpx' || vcL == 'mpeg4' || vcL == 'mpeg2video' || vcL == 'wmv2';
+      final only8 = vcL.startsWith('ffv1') || vcL.contains('h264_mediacodec') || vcL.contains('av1_mediacodec') || vcL == 'libvpx' || vcL.contains('vp8') || vcL == 'mpeg4' || vcL == 'mpeg2video' || vcL == 'wmv2';
       if (only8 && bitDepth != '8') bitDepth = '8';
-      final only420 = vcL.contains('svtav1') || vcL.contains('mediacodec') || only8;
+      final only420 = vcL.startsWith('ffv1') || vcL.contains('svtav1') || vcL.contains('mediacodec') || only8;
       if (only420 && chroma != '420') chroma = '420';
     });
     _refreshCommand();
@@ -1902,6 +1961,98 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     return ['', 'ultrafast', 'superfast', 'veryfast', 'faster', 'fast', 'medium', 'slow', 'slower', 'veryslow'];
   }
 
+  Future<void> _showFullLibraryPickerDialog({
+    required String title,
+    required List<MapEntry<String, String>> items,
+    required String currentValue,
+    required ValueChanged<String> onSelected,
+  }) async {
+    String query = '';
+    final scrollCtrl = ScrollController();
+    await showDialog(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) {
+          final filtered = query.trim().isEmpty
+              ? items
+              : items.where((e) => e.key.toLowerCase().contains(query.toLowerCase()) || e.value.toLowerCase().contains(query.toLowerCase())).toList();
+          return AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            titlePadding: const EdgeInsets.fromLTRB(16, 12, 12, 6),
+            title: Row(
+              children: [
+                Expanded(child: Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.bold))),
+                IconButton(
+                  icon: const Icon(Icons.close, size: 20),
+                  onPressed: () => Navigator.pop(ctx),
+                ),
+              ],
+            ),
+            content: SizedBox(
+              width: double.maxFinite,
+              height: MediaQuery.sizeOf(context).height * 0.55,
+              child: Column(
+                children: [
+                  TextField(
+                    decoration: InputDecoration(
+                      prefixIcon: const Icon(Icons.search, size: 19),
+                      hintText: ar ? 'ابحث بالاسم أو الوصف...' : 'Search by name or description...',
+                      isDense: true,
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+                    ),
+                    onChanged: (v) => setDlgState(() => query = v),
+                  ),
+                  const SizedBox(height: 8),
+                  Expanded(
+                    child: filtered.isEmpty
+                        ? Center(child: Text(ar ? 'لا توجد نتائج مطابقة' : 'No matching items'))
+                        : Scrollbar(
+                            controller: scrollCtrl,
+                            thumbVisibility: true,
+                            child: ListView.separated(
+                              controller: scrollCtrl,
+                              itemCount: filtered.length,
+                              separatorBuilder: (_, __) => const Divider(height: 1),
+                              itemBuilder: (_, idx) {
+                                final item = filtered[idx];
+                                final isSel = currentValue.split(' ').first == item.key;
+                                return ListTile(
+                                  dense: true,
+                                  selected: isSel,
+                                  leading: Icon(
+                                    isSel ? Icons.check_circle : Icons.extension_outlined,
+                                    size: 19,
+                                    color: isSel ? Theme.of(context).colorScheme.primary : null,
+                                  ),
+                                  title: Directionality(
+                                    textDirection: TextDirection.ltr,
+                                    child: Text(item.key, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13.5)),
+                                  ),
+                                  subtitle: item.value.isEmpty
+                                      ? null
+                                      : Directionality(
+                                          textDirection: TextDirection.ltr,
+                                          child: Text(item.value, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
+                                        ),
+                                  onTap: () {
+                                    Navigator.pop(ctx);
+                                    onSelected(item.key);
+                                  },
+                                );
+                              },
+                            ),
+                          ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    scrollCtrl.dispose();
+  }
+
   Widget _buildVideoTab() {
     final codecs = availableVideoCodecs;
     final isDecomp = decompCodec.isNotEmpty;
@@ -2000,29 +2151,56 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        Opacity(
-          opacity: isDecomp ? 0.45 : 1.0,
-          child: _StyledDropdown<String>(
-            value: videoCodec,
-            decoration: InputDecoration(labelText: ar ? 'ترميز الفيديو (-c:v)' : 'Video Codec (-c:v)'),
-            items: codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-            onChanged: isDecomp ? null : (v) async {
-            if (v != null) {
-              setState(() {
-                videoCodec = v;
-                preset = '';
-                if (v == 'copy' || v.startsWith('prores') || v.startsWith('ffv1')) {
-                  crf = '';
-                  crfPreset = '';
-                  customCrf = false;
+        Builder(builder: (context) {
+          final vMenuItems = <DropdownMenuItem<String>>[
+            DropdownMenuItem<String>(value: '_hdr_v_main', enabled: false, child: Text(ar ? '── 🎬 الترميزات الأساسية ──' : '── 🎬 Main Codecs ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
+            ...codecs.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+            if (!codecs.contains(videoCodec) && videoCodec != '_other_v')
+              DropdownMenuItem(value: videoCodec, child: Text(videoCodec)),
+            DropdownMenuItem<String>(value: '_hdr_v_other', enabled: false, child: Text(ar ? '── 📦 أخرى ──' : '── 📦 Other ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
+            DropdownMenuItem<String>(
+              value: '_other_v',
+              child: Text(ar ? 'أخرى (جميع ترميزات الفيديو في FFmpeg)...' : 'Other (All FFmpeg Video Codecs)...', style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+            ),
+          ];
+          return Opacity(
+            opacity: isDecomp ? 0.45 : 1.0,
+            child: _StyledDropdown<String>(
+              value: videoCodec,
+              decoration: InputDecoration(labelText: ar ? 'ترميز الفيديو (-c:v)' : 'Video Codec (-c:v)'),
+              items: vMenuItems,
+              onChanged: isDecomp ? null : (v) async {
+                if (v == '_other_v') {
+                  final fallbackV = codecs.where((e) => e != 'copy' && e != 'none').map((e) => MapEntry(e.split(' ').first, e)).toList();
+                  await _showFullLibraryPickerDialog(
+                    title: ar ? 'جميع ترميزات الفيديو (FFmpeg)' : 'All FFmpeg Video Codecs',
+                    items: extraVideoEncoders.isNotEmpty ? extraVideoEncoders : fallbackV,
+                    currentValue: videoCodec,
+                    onSelected: (picked) async {
+                      setState(() { videoCodec = picked; preset = ''; });
+                      await _refreshCommand();
+                      await _showCodecWarningPopupIfNeeded();
+                    },
+                  );
+                  return;
                 }
-              });
-              await _refreshCommand();
-              await _showCodecWarningPopupIfNeeded();
-            }
-          },
-          ),
-        ),
+                if (v != null && !v.startsWith('_hdr_')) {
+                  setState(() {
+                    videoCodec = v;
+                    preset = '';
+                    if (v == 'copy' || v.startsWith('prores') || v.startsWith('ffv1')) {
+                      crf = '';
+                      crfPreset = '';
+                      customCrf = false;
+                    }
+                  });
+                  await _refreshCommand();
+                  await _showCodecWarningPopupIfNeeded();
+                }
+              },
+            ),
+          );
+        }),
         const SizedBox(height: 12),
         Opacity(
           opacity: allowCrf ? 1.0 : 0.45,
@@ -2370,12 +2548,43 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        _StyledDropdown<String>(
-          value: audioCodec,
-          decoration: InputDecoration(labelText: ar ? 'ترميز الصوت (-c:a)' : 'Audio Codec'),
-          items: aCodecs.map((c) => DropdownMenuItem(value: c, child: Text(c))).toList(),
-          onChanged: (v) { if (v != null) { setState(() => audioCodec = v); _refreshCommand(); } },
-        ),
+        Builder(builder: (context) {
+          final aMenuItems = <DropdownMenuItem<String>>[
+            DropdownMenuItem<String>(value: '_hdr_a_main', enabled: false, child: Text(ar ? '── 🎵 الترميزات الأساسية ──' : '── 🎵 Main Codecs ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
+            ...aCodecs.map((c) => DropdownMenuItem(value: c, child: Text(c))),
+            if (!aCodecs.contains(audioCodec) && audioCodec != '_other_a')
+              DropdownMenuItem(value: audioCodec, child: Text(audioCodec)),
+            DropdownMenuItem<String>(value: '_hdr_a_other', enabled: false, child: Text(ar ? '── 📦 أخرى ──' : '── 📦 Other ──', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.teal))),
+            DropdownMenuItem<String>(
+              value: '_other_a',
+              child: Text(ar ? 'أخرى (جميع ترميزات الصوت في FFmpeg)...' : 'Other (All FFmpeg Audio Codecs)...', style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+            ),
+          ];
+          return _StyledDropdown<String>(
+            value: audioCodec,
+            decoration: InputDecoration(labelText: ar ? 'ترميز الصوت (-c:a)' : 'Audio Codec'),
+            items: aMenuItems,
+            onChanged: (v) async {
+              if (v == '_other_a') {
+                final fallbackA = aCodecs.where((e) => e != 'copy' && e != 'none').map((e) => MapEntry(e, e)).toList();
+                await _showFullLibraryPickerDialog(
+                  title: ar ? 'جميع ترميزات الصوت (FFmpeg)' : 'All FFmpeg Audio Codecs',
+                  items: extraAudioEncoders.isNotEmpty ? extraAudioEncoders : fallbackA,
+                  currentValue: audioCodec,
+                  onSelected: (picked) {
+                    setState(() => audioCodec = picked);
+                    _refreshCommand();
+                  },
+                );
+                return;
+              }
+              if (v != null && !v.startsWith('_hdr_')) {
+                setState(() => audioCodec = v);
+                _refreshCommand();
+              }
+            },
+          );
+        }),
         const SizedBox(height: 12),
         _StyledDropdown<String>(
           value: audioChannels,
@@ -2736,6 +2945,36 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           onChanged: (v) {
             vfChain = v;
             _refreshCommand();
+          },
+        ),
+        const SizedBox(height: 14),
+        const Divider(),
+        const SizedBox(height: 6),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.tune_rounded),
+          label: Text(ar ? 'أخرى — جميع فلاتر FFmpeg (فيديو وصوت)...' : 'Other — All FFmpeg Filters...'),
+          onPressed: () async {
+            final fallbackF = <MapEntry<String, String>>[
+              const MapEntry('vidstabdetect', 'Video stabilization pass 1'),
+              const MapEntry('vidstabtransform', 'Video stabilization pass 2'),
+              const MapEntry('rubberband', 'Audio tempo & pitch scaling'),
+              const MapEntry('aresample=resampler=soxr', 'High-precision SoX audio resampler'),
+              const MapEntry('unsharp=5:5:1.0:5:5:0.0', 'Sharpen or blur video'),
+              const MapEntry('nlmeans', 'Non-local means video denoiser'),
+              const MapEntry('eq=contrast=1.05:brightness=0.02:saturation=1.1', 'Adjust contrast, brightness, saturation'),
+            ];
+            await _showFullLibraryPickerDialog(
+              title: ar ? 'جميع فلاتر FFmpeg' : 'All FFmpeg Filters',
+              items: allFfmpegFilters.isNotEmpty ? allFfmpegFilters : fallbackF,
+              currentValue: '',
+              onSelected: (picked) {
+                setState(() {
+                  vfChain = vfChain.trim().isEmpty ? picked : '${vfChain.trim()},$picked';
+                  vfCtrl.text = vfChain;
+                });
+                _refreshCommand();
+              },
+            );
           },
         ),
       ],
