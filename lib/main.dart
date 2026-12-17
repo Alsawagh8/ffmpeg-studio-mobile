@@ -1685,18 +1685,24 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
             decoration: BoxDecoration(
-              color: Colors.amber.withValues(alpha: 0.14),
+              color: Theme.of(context).colorScheme.primary.withValues(
+                alpha: Theme.of(context).brightness == Brightness.dark ? 0.22 : 0.10,
+              ),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.amber.shade700, width: 1),
+              border: Border.all(
+                color: Theme.of(context).colorScheme.primary.withValues(
+                  alpha: Theme.of(context).brightness == Brightness.dark ? 0.50 : 0.35,
+                ),
+              ),
             ),
             child: Row(
               children: [
-                Icon(Icons.warning_amber_rounded, color: Colors.amber.shade700, size: 22),
+                Icon(Icons.info_outline_rounded, color: Theme.of(context).colorScheme.primary, size: 22),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    warnings.join('\\n'),
-                    style: const TextStyle(fontSize: 12, height: 1.35, fontWeight: FontWeight.w500),
+                    warnings.map((w) => w.replaceFirst(RegExp(r'^⚠️\s*'), '')).join('\n'),
+                    style: const TextStyle(fontSize: 12.5, height: 1.4, fontWeight: FontWeight.w500),
                   ),
                 ),
                 const SizedBox(width: 6),
@@ -3406,18 +3412,33 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             if (warnings.isNotEmpty)
               Container(
                 width: double.infinity,
-                margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                margin: const EdgeInsets.only(bottom: 8),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: Colors.orangeAccent.withValues(alpha: 0.5)),
+                  color: Theme.of(context).colorScheme.primary.withValues(
+                    alpha: Theme.of(context).brightness == Brightness.dark ? 0.22 : 0.10,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Theme.of(context).colorScheme.primary.withValues(
+                      alpha: Theme.of(context).brightness == Brightness.dark ? 0.50 : 0.35,
+                    ),
+                  ),
                 ),
                 child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(child: Text(warnings.join('\n'), style: const TextStyle(color: Colors.orangeAccent, fontSize: 12))),
+                    Icon(Icons.info_outline_rounded, size: 20, color: Theme.of(context).colorScheme.primary),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        warnings.map((w) => w.replaceFirst(RegExp(r'^⚠️\s*'), '')).join('\n'),
+                        style: const TextStyle(fontSize: 12.5, height: 1.45),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
                     IconButton(
-                      icon: const Icon(Icons.close, size: 16, color: Colors.orangeAccent),
+                      icon: Icon(Icons.close, size: 18, color: Theme.of(context).colorScheme.primary),
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(),
                       onPressed: () => setState(() => warnings = []),
