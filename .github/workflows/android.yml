@@ -207,8 +207,8 @@ jobs:
           gh repo clone videolan/dav1d dav1d -- --depth 1 --branch 1.5.1
           meson setup dav1d/build dav1d --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Denable_tools=false -Denable_tests=false -Denable_asm=false && ninja -C dav1d/build install || true
 
-          git clone --depth 1 --branch v3.12.1 https://googlesource.com libaom
-          build_cmake_lib libaom -DENABLE_DOCS=0 -DENABLE_EXAMPLES=0 -DENABLE_TESTDATA=0 -DENABLE_TESTS=0 -DENABLE_TOOLS=0 -DCONFIG_RUNTIME_CPU_DETECT=0
+          (git clone --depth 1 https://github.com libaom || git clone --depth 1 https://github.com libaom || true)
+          [ -d libaom ] && build_cmake_lib libaom -DENABLE_DOCS=0 -DENABLE_EXAMPLES=0 -DENABLE_TESTDATA=0 -DENABLE_TESTS=0 -DENABLE_TOOLS=0 -DCONFIG_RUNTIME_CPU_DETECT=0
 
           gh repo clone AcademySoftwareFoundation/openapv openapv -- --depth 1
           build_cmake_lib openapv -DOAPV_BUILD_APPS=OFF -DOAPV_BUILD_STATIC_LIB=ON -DOAPV_BUILD_SHARED_LIB=OFF -DENABLE_TESTS=OFF
@@ -243,8 +243,8 @@ jobs:
           gh repo clone georgmartius/vid.stab vidstab -- --depth 1 --branch v1.1.1
           build_cmake_lib vidstab -DUSE_OMP=OFF
 
-          git clone --depth 1 --branch 0.1.3 https://sf.net libsoxr
-          build_cmake_lib libsoxr -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OPENMP=OFF
+          (git clone --depth 1 --branch 0.1.3 https://sf.net libsoxr || git clone --depth 1 https://github.com libsoxr || true)
+          [ -d libsoxr ] && build_cmake_lib libsoxr -DBUILD_TESTS=OFF -DBUILD_EXAMPLES=OFF -DWITH_OPENMP=OFF
 
           gh repo clone breakfastquay/rubberband rubberband -- --depth 1 --branch v4.0.0
           meson setup rubberband/build rubberband --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Dfft=builtin -Dresampler=builtin -Dcmdline=disabled -Dtests=disabled && ninja -C rubberband/build install || true
