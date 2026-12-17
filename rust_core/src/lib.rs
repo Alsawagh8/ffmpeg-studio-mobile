@@ -178,15 +178,25 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     } else {
         args.extend(["-c:v".into(), vc.clone()]);
         let q_val = req.crf.trim();
-        let supports_crf = !is_hw && (vc_low.contains("264") || vc_low.contains("265") || vc_low.contains("svtav1") || vc_low.contains("vpx") || vc_low.contains("aom"));
-        if !q_val.is_empty() && supports_crf {
+        if !q_val.is_empty() && vc_low != "copy" && !vc_low.starts_with("prores") && !vc_low.starts_with("ffv1") && vc_low != "gif" && vc_low != "apng" {
+            let crf_num = q_val.parse::<f32>().unwrap_or(23.0_f32).clamp(0.0_f32, 63.0_f32);
             if is_hw {
-                args.extend(["-rc_mode".into(), "cq".into(), "-q:v".into(), q_val.to_string()]);
+                let cq_score = (112.0_f32 - (crf_num * 1.4_f32)).round().clamp(25.0_f32, 92.0_f32) as u32;
+                args.extend(["-rc_mode".into(), "cq".into(), "-q:v".into(), cq_score.to_string()]);
+            } else if vc_low == "libvpx" {
+                let vp8_q = (crf_num.round() as u32).clamp(4, 63);
+                args.extend(["-crf".into(), vp8_q.to_string()]);
+                if req.video_bitrate.trim().is_empty() {
+                    args.extend(["-b:v".into(), "12M".into()]);
+                }
             } else if vc_low.starts_with("libvpx") {
                 args.extend(["-crf".into(), q_val.to_string()]);
                 if req.video_bitrate.trim().is_empty() {
                     args.extend(["-b:v".into(), "0".into()]);
                 }
+            } else if vc_low == "mpeg4" || vc_low == "mpeg2video" || vc_low == "wmv2" {
+                let qscale = ((crf_num / 4.2).round() as u32).clamp(2, 31);
+                args.extend(["-q:v".into(), qscale.to_string()]);
             } else {
                 args.extend(["-crf".into(), q_val.to_string()]);
             }
@@ -495,6 +505,11 @@ mod tests {
             af_chain: "".into(),
             extra_global_args: "".into(),
             is_arabic: true,
+            selected_audio_tracks: vec![],
+            embedded_sub_mode: "default".into(),
+            embedded_sub_index: 0,
+            fonts_dir: "".into(),
+            selected_sub_tracks: vec![],
         }
     }
 
@@ -512,6 +527,6 @@ mod tests {
         let mut r = sample_req();
         r.video_codec = "hevc_mediacodec".into();
         let res = build_ffmpeg_command(&r);
-        assert!(res.preview.contains("-c:v hevc_mediacodec -rc_mode cq -q:v 28 -profile:v main10 -pix_fmt p010le"));
+        assert!(res.preview.contains("-c:v hevc_mediacodec -rc_mode cq -q:v 73 -profile:v main10 -pix_fmt p010le"));
     }
 }
