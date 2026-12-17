@@ -290,7 +290,16 @@ jobs:
           '
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@github.com"
-          git add README.md
-          git diff --cached --quiet || (git commit -m "Docs: Auto-update README download links to ${TAG_VER} [skip ci]" && git push origin main)
+          python3 -c '
+          import re, os
+          ver = os.environ["VER_NUM"]
+          p = "lib/main.dart"
+          s = open(p, "r", encoding="utf-8").read()
+          s = re.sub(r"FFmpeg Studio Mobile — v[0-9]+\.[0-9]+\.[0-9]+", f"FFmpeg Studio Mobile — v{ver}", s)
+          s = re.sub(r"applicationVersion: '''v[0-9]+\.[0-9]+\.[0-9]+'''", f"applicationVersion: '''v{ver}'''", s)
+          open(p, "w", encoding="utf-8").write(s)
+          '
+          git add README.md lib/main.dart
+          git diff --cached --quiet || (git commit -m "Docs: Auto-update README & About version to ${TAG_VER} [skip ci]" && git push origin main)
         env:
           TAG_VER: ${{ github.ref_name }}

@@ -799,7 +799,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'FFmpeg Studio Mobile — v1.0.3',
+                  'FFmpeg Studio Mobile — v1.0.7',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Theme.of(context).colorScheme.primary),
                 ),
                 const SizedBox(height: 8),
@@ -835,7 +835,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               showLicensePage(
                 context: context,
                 applicationName: 'FFmpeg Studio Mobile',
-                applicationVersion: 'v1.0.3',
+                applicationVersion: 'v1.0.7',
                 applicationLegalese: '© 2026 Alsawagh8 — Licensed under GNU GPL v3.0',
               );
             },
@@ -1336,14 +1336,70 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         isRunning = false;
         _lastFullLog = batchLog.toString();
         if (_cancelRequested) {
-          statusText = ar ? '⏹️ تم إيقاف التحويل ($successCount / $totalImgs) في مجلد $albumName' : '⏹️ Stopped ($successCount / $totalImgs) in $albumName';
+          statusText = ar ? '⏹️ تم الإيقاف ($successCount/$totalImgs)' : '⏹️ Stopped ($successCount/$totalImgs)';
         } else if (successCount > 0) {
           progress = 1.0;
-          statusText = ar ? '✅ تم حفظ $successCount صورة في مجلد: $albumName' : '✅ Saved $successCount images in folder: $albumName';
+          statusText = ar ? '✅ اكتمل التحويل!' : '✅ Completed!';
         } else {
-          statusText = ar ? '❌ فشل تحويل الصور' : '❌ Image batch conversion failed';
+          statusText = ar ? '❌ فشل التحويل' : '❌ Failed';
         }
       });
+      if (!_cancelRequested && successCount > 0 && mounted) {
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+            icon: const Icon(Icons.check_circle_rounded, color: Colors.teal, size: 42),
+            title: Text(
+              ar ? 'تم تحويل مجموعة الصور بنجاح' : 'Images Converted Successfully',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              textAlign: TextAlign.center,
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  ar
+                      ? 'تم تحويل $successCount من $totalImgs صورة وحفظها في مجلد مستقل داخل الاستوديو:'
+                      : 'Converted $successCount of $totalImgs images into a dedicated Gallery folder:',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 13.5, height: 1.45),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.65),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(Icons.folder_rounded, color: Colors.teal, size: 20),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          albumName,
+                          style: const TextStyle(fontFamily: 'monospace', fontSize: 13, fontWeight: FontWeight.bold),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            actionsAlignment: MainAxisAlignment.center,
+            actions: [
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: Text(ar ? 'حسناً' : 'OK'),
+              ),
+            ],
+          ),
+        );
+      }
       return;
     }
 
@@ -2498,7 +2554,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     setState(() {
       cmdCtrl.text = 'ffmpeg -y -i "$firstSrc" $vArgs "$out"';
       statusText = targets.length > 1
-          ? (ar ? 'جاهز لتحويل ${targets.length} صورة داخل مجلد ألبوم مستقل — اضغط بدء التحويل' : 'Ready to batch convert ${targets.length} images into a dedicated folder — press Start')
+          ? (ar ? 'جاهز (${targets.length} صورة)' : 'Ready (${targets.length} images)')
           : (ar ? 'جاهز — اضغط بدء التحويل' : 'Ready — press Start');
     });
   }
