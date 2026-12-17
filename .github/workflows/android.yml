@@ -254,7 +254,7 @@ jobs:
 
           gh repo clone Mbed-TLS/mbedtls mbedtls -- --depth 1 --branch v3.6.2
           git -C mbedtls submodule update --init --depth 1
-          build_cmake_lib mbedtls -DUSE_SHARED_MBEDTLS_LIBRARY=OFF -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF
+          build_cmake_lib mbedtls -DUSE_SHARED_MBEDTLS_LIBRARY=OFF -DENABLE_TESTING=OFF -DENABLE_PROGRAMS=OFF -DMBEDTLS_FATAL_WARNINGS=OFF
 
           gh repo clone FFmpeg/FFmpeg ffmpeg -- --depth 1 --branch master
 
