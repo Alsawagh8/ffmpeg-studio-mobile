@@ -3232,15 +3232,38 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                         style: const TextStyle(fontSize: 13, height: 1.5),
                       ),
                     ),
-                    actionsAlignment: MainAxisAlignment.center,
+                    actionsPadding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
                     actions: [
-                      OutlinedButton(
-                        onPressed: () => Navigator.pop(ctx, false),
-                        child: Text(ar ? 'إلغاء (8-bit)' : 'Cancel (8-bit)'),
-                      ),
-                      FilledButton(
-                        onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(ar ? 'حسناً (HEVC 10-bit)' : 'OK (HEVC 10-bit)'),
+                      SizedBox(
+                        width: double.infinity,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(double.infinity, 44),
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              ),
+                              onPressed: () => Navigator.pop(ctx, true),
+                              child: Text(
+                                ar ? 'حسناً (HEVC ‎10-bit‎)' : 'OK (HEVC 10-bit)',
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            OutlinedButton(
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size(double.infinity, 44),
+                                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+                              ),
+                              onPressed: () => Navigator.pop(ctx, false),
+                              child: Text(
+                                ar ? 'إبقاء ‎8-bit‎' : 'Keep 8-bit',
+                                style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     ],
                   ),
@@ -3249,6 +3272,11 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                   setState(() {
                     mergeCodec = 'hevc_mediacodec';
                     mergeBitDepth = '10';
+                  });
+                  await _prepareMergeImagesCommand();
+                } else if (switchHevc == false) {
+                  setState(() {
+                    mergeBitDepth = '8';
                   });
                   await _prepareMergeImagesCommand();
                 }
