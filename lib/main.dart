@@ -278,6 +278,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   String mergeFps = '24';
   bool customMergeFps = false;
   String mergeCodec = 'hevc_mediacodec';
+  String mergeBitDepth = '8';
   final cmdCtrl = TextEditingController();
   List<String> warnings = [];
   bool isRunning = false;
@@ -446,6 +447,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       mergeFps = '24';
       customMergeFps = false;
       mergeCodec = 'hevc_mediacodec';
+      mergeBitDepth = '8';
       _lastFullLog = '';
       _resetKey++;
       cmdCtrl.clear();
@@ -488,6 +490,11 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       w.add(ar
           ? "⚠️ فلتر HDR10 يتطلب اختيار عمق الألوان 10-bit من تبويب الفيديو لضمان دقة الألوان."
           : "⚠️ HDR10 filter requires 10-bit color depth in the Video tab for accurate colors.");
+    }
+    if (vc.contains('libx264') && bitDepth == '10') {
+      w.add(ar
+          ? '⚠️ بعض الهواتف ومشغلات النظام لا تدعم تشغيل فيديو H.264 بعمق 10-bit؛ استخدم مشغل VLC أو MPV أو MX Player لتشغيله.'
+          : '⚠️ Some phones and stock players do not support 10-bit H.264 playback; use VLC, MPV, or MX Player to play it.');
     }
     return w;
   }
@@ -2601,17 +2608,20 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     final isVp9 = mergeCodec == 'libvpx-vp9';
     final outExt = isVp9 ? 'webm' : 'mp4';
     final outVid = '${baseDir.path}/merged_images_${DateTime.now().millisecondsSinceEpoch}.$outExt';
+    final bool supports10Bit = mergeCodec == 'hevc_mediacodec' || mergeCodec == 'libx265' || mergeCodec == 'libx264' || mergeCodec == 'libsvtav1' || isVp9;
+    final bool is10Bit = mergeBitDepth == '10' && supports10Bit;
+    final String filterPixFmt = is10Bit ? 'yuv420p10le' : 'yuv420p';
     final String vEnc;
     if (mergeCodec.contains('mediacodec')) {
-      vEnc = '-c:v $mergeCodec -b:v 8000k -pix_fmt nv12';
+      vEnc = is10Bit ? '-c:v $mergeCodec -b:v 10000k -pix_fmt p010le' : '-c:v $mergeCodec -b:v 8000k -pix_fmt nv12';
     } else if (mergeCodec == 'libx265') {
-      vEnc = '-c:v libx265 -crf 22 -preset veryfast -pix_fmt yuv420p';
+      vEnc = '-c:v libx265 -crf 22 -preset veryfast -pix_fmt $filterPixFmt';
     } else if (mergeCodec == 'libsvtav1') {
-      vEnc = '-c:v libsvtav1 -crf 26 -preset 6 -pix_fmt yuv420p';
+      vEnc = '-c:v libsvtav1 -crf 26 -preset 6 -pix_fmt $filterPixFmt';
     } else if (isVp9) {
-      vEnc = '-c:v libvpx-vp9 -crf 28 -b:v 0 -cpu-used 4 -row-mt 1 -pix_fmt yuv420p';
+      vEnc = '-c:v libvpx-vp9 -crf 28 -b:v 0 -cpu-used 4 -row-mt 1 -pix_fmt $filterPixFmt';
     } else {
-      vEnc = '-c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p';
+      vEnc = '-c:v libx264 -crf 20 -preset veryfast -pix_fmt $filterPixFmt';
     }
     final outFpsStr = fpsVal < 1.0 ? '24' : (mergeFps.trim().isEmpty ? '24' : mergeFps.trim());
     bool isPortrait = false;
@@ -2631,7 +2641,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     for (int i = 0; i < sorted.length; i++) {
       final escapedImg = sorted[i].replaceAll('"', '\"');
       inputsSb.write(' -loop 1 -t $durPerFrame -i "$escapedImg"');
-      filterSb.write('[$i:v]scale=$targetW:$targetH:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p,fps=$outFpsStr[v$i];');
+      filterSb.write('[$i:v]scale=$targetW:$targetH:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=$filterPixFmt,fps=$outFpsStr[v$i];');
       concatInputsSb.write('[v$i]');
     }
     filterSb.write('${concatInputsSb.toString()}concat=n=${sorted.length}:v=1:a=0[outv]');
@@ -3094,8 +3104,121 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               DropdownMenuItem(value: 'libsvtav1', child: Text(ar ? 'libsvtav1 (المعالج - بطيء / ضغط فائق)' : 'libsvtav1 (CPU Slow / Ultra Compression)')),
               DropdownMenuItem(value: 'libvpx-vp9', child: Text(ar ? 'libvpx-vp9 (المعالج - بطيء جداً / WebM)' : 'libvpx-vp9 (CPU Very Slow / WebM)')),
             ],
-            onChanged: (v) async { if (v != null) { setState(() => mergeCodec = v); await _prepareMergeImagesCommand(); } },
+            onChanged: (v) async {
+              if (v == null || v == mergeCodec) return;
+              final ok10 = v == 'hevc_mediacodec' || v == 'libx265' || v == 'libx264' || v == 'libsvtav1' || v == 'libvpx-vp9';
+              if (!ok10 && mergeBitDepth == '10') {
+                final confirm8 = await showDialog<bool>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 40),
+                    title: Text(
+                      ar ? 'تحذير توافق عمق اللون' : 'Bit Depth Compatibility Warning',
+                      style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+                      textAlign: TextAlign.center,
+                    ),
+                    content: Text(
+                      ar
+                          ? 'الترميز المختار ($v) لا يدعم عمق اللون 10-bit.\nهل تريد التحويل إلى 8-bit للمتابعة؟'
+                          : 'The selected codec ($v) does not support 10-bit color depth.\nSwitch to 8-bit to continue?',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13.5, height: 1.45),
+                    ),
+                    actionsAlignment: MainAxisAlignment.center,
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text(ar ? 'إلغاء' : 'Cancel'),
+                      ),
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(ar ? 'حسناً' : 'OK'),
+                      ),
+                    ],
+                  ),
+                );
+                if (confirm8 != true) return;
+                setState(() {
+                  mergeCodec = v;
+                  mergeBitDepth = '8';
+                });
+              } else {
+                setState(() => mergeCodec = v);
+              }
+              await _prepareMergeImagesCommand();
+            },
           ),
+          const SizedBox(height: 12),
+          _StyledDropdown<String>(
+            value: mergeBitDepth,
+            labelText: ar ? 'عمق اللون (Bit Depth)' : 'Color Bit Depth',
+            items: [
+              DropdownMenuItem(value: '8', child: Text(ar ? '8-bit (قياسي ومتوافق)' : '8-bit (Standard & Compatible)')),
+              DropdownMenuItem(value: '10', child: Text(ar ? '10-bit (تدرج لوني أعمق)' : '10-bit (Deeper Color Gradient)')),
+            ],
+            onChanged: (v) async {
+              if (v == null || v == mergeBitDepth) return;
+              final ok10 = mergeCodec == 'hevc_mediacodec' || mergeCodec == 'libx265' || mergeCodec == 'libx264' || mergeCodec == 'libsvtav1' || mergeCodec == 'libvpx-vp9';
+              if (v == '10' && !ok10) {
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => AlertDialog(
+                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+                    icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 40),
+                    title: Text(
+                      ar ? 'تحذير توافق عمق اللون' : 'Bit Depth Compatibility Warning',
+                      style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
+                      textAlign: TextAlign.center,
+                    ),
+                    content: Text(
+                      ar
+                          ? 'الترميز الحالي ($mergeCodec) لا يدعم عمق اللون 10-bit.\nسيتم الإبقاء على 8-bit (أو اختر HEVC / x264 / SVT-AV1 / VP9 أولاً).'
+                          : 'The current codec ($mergeCodec) does not support 10-bit.\nKeeping 8-bit (or select HEVC / x264 / SVT-AV1 / VP9 first).',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(fontSize: 13.5, height: 1.45),
+                    ),
+                    actionsAlignment: MainAxisAlignment.center,
+                    actions: [
+                      FilledButton(
+                        onPressed: () => Navigator.pop(ctx),
+                        child: Text(ar ? 'حسناً' : 'OK'),
+                      ),
+                    ],
+                  ),
+                );
+                return;
+              }
+              setState(() => mergeBitDepth = v);
+              await _prepareMergeImagesCommand();
+            },
+          ),
+          if (mergeCodec == 'libx264' && mergeBitDepth == '10') ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: Colors.orange.withValues(alpha: 0.45)),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      ar
+                          ? 'تنبيه: بعض الهواتف ومشغلات النظام لا تدعم تشغيل فيديو 10-bit بهذا الترميز؛ استخدم مشغل VLC أو MPV أو MX Player لتشغيله.'
+                          : 'Warning: Some phones and stock players do not support 10-bit playback with this codec; use VLC, MPV, or MX Player to play it.',
+                      style: const TextStyle(fontSize: 12.5, height: 1.4),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 12),
           Row(children: [
             Expanded(
