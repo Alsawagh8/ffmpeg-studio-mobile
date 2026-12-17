@@ -1355,8 +1355,18 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         showDialog(
           context: context,
           builder: (ctx) => AlertDialog(
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-            icon: const Icon(Icons.check_circle_rounded, color: Colors.teal, size: 42),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.55), width: 1.5),
+            ),
+            icon: Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.12),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.check_circle_rounded, color: Theme.of(context).colorScheme.primary, size: 36),
+            ),
             title: Text(
               ar ? 'تم تحويل مجموعة الصور بنجاح' : 'Images Converted Successfully',
               style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
@@ -1383,7 +1393,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(Icons.folder_rounded, color: Colors.teal, size: 20),
+                      Icon(Icons.folder_rounded, color: Theme.of(context).colorScheme.primary, size: 20),
                       const SizedBox(width: 8),
                       Flexible(
                         child: Text(
@@ -3108,32 +3118,51 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               if (v == null || v == mergeCodec) return;
               final ok10 = v == 'hevc_mediacodec' || v == 'libx265' || v == 'libx264' || v == 'libsvtav1' || v == 'libvpx-vp9';
               if (!ok10 && mergeBitDepth == '10') {
+                final primaryClr = Theme.of(context).colorScheme.primary;
                 final confirm8 = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                    icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(color: primaryClr.withValues(alpha: 0.55), width: 1.5),
+                    ),
+                    icon: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: primaryClr.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.info_outline_rounded, color: primaryClr, size: 34),
+                    ),
                     title: Text(
-                      ar ? 'تحذير توافق عمق اللون' : 'Bit Depth Compatibility Warning',
+                      ar ? 'تنبيه توافق عمق اللون' : 'Bit Depth Compatibility Notice',
                       style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
                       textAlign: TextAlign.center,
                     ),
-                    content: Text(
-                      ar
-                          ? 'الترميز المختار ($v) لا يدعم عمق اللون 10-bit.\nهل تريد التحويل إلى 8-bit للمتابعة؟'
-                          : 'The selected codec ($v) does not support 10-bit color depth.\nSwitch to 8-bit to continue?',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13.5, height: 1.45),
+                    content: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: primaryClr.withValues(alpha: 0.25)),
+                      ),
+                      child: Text(
+                        ar
+                            ? 'الترميز المختار (‎$v‎) لا يدعم عمق اللون ‎10-bit‎.\nهل تريد التحويل إلى ‎8-bit‎ للمتابعة؟'
+                            : 'The selected codec ($v) does not support 10-bit color depth.\nSwitch to 8-bit to continue?',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13.5, height: 1.5),
+                      ),
                     ),
                     actionsAlignment: MainAxisAlignment.center,
                     actions: [
-                      TextButton(
+                      OutlinedButton(
                         onPressed: () => Navigator.pop(ctx, false),
                         child: Text(ar ? 'إلغاء' : 'Cancel'),
                       ),
                       FilledButton(
                         onPressed: () => Navigator.pop(ctx, true),
-                        child: Text(ar ? 'حسناً' : 'OK'),
+                        child: Text(ar ? 'حسناً (8-bit)' : 'OK (8-bit)'),
                       ),
                     ],
                   ),
@@ -3161,32 +3190,62 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               if (v == null || v == mergeBitDepth) return;
               final ok10 = mergeCodec == 'hevc_mediacodec' || mergeCodec == 'libx265' || mergeCodec == 'libx264' || mergeCodec == 'libsvtav1' || mergeCodec == 'libvpx-vp9';
               if (v == '10' && !ok10) {
-                await showDialog<void>(
+                final primaryClr = Theme.of(context).colorScheme.primary;
+                final switchHevc = await showDialog<bool>(
                   context: context,
                   builder: (ctx) => AlertDialog(
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-                    icon: const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 40),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(20),
+                      side: BorderSide(color: primaryClr.withValues(alpha: 0.55), width: 1.5),
+                    ),
+                    icon: Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: primaryClr.withValues(alpha: 0.12),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(Icons.info_outline_rounded, color: primaryClr, size: 34),
+                    ),
                     title: Text(
-                      ar ? 'تحذير توافق عمق اللون' : 'Bit Depth Compatibility Warning',
+                      ar ? 'تنبيه توافق عمق اللون' : 'Bit Depth Compatibility Notice',
                       style: const TextStyle(fontSize: 16.5, fontWeight: FontWeight.bold),
                       textAlign: TextAlign.center,
                     ),
-                    content: Text(
-                      ar
-                          ? 'الترميز الحالي ($mergeCodec) لا يدعم عمق اللون 10-bit.\nسيتم الإبقاء على 8-bit (أو اختر HEVC / x264 / SVT-AV1 / VP9 أولاً).'
-                          : 'The current codec ($mergeCodec) does not support 10-bit.\nKeeping 8-bit (or select HEVC / x264 / SVT-AV1 / VP9 first).',
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(fontSize: 13.5, height: 1.45),
+                    content: Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(color: primaryClr.withValues(alpha: 0.25)),
+                      ),
+                      child: Text(
+                        ar
+                            ? 'الترميز الحالي (‎$mergeCodec‎) لا يدعم عمق اللون ‎10-bit‎.\nالترميزات الداعمة لـ ‎10-bit‎ هي: hevc_mediacodec / libx265 / libx264 / libsvtav1 / libvpx-vp9.\n\nهل تريد التحويل إلى ‎hevc_mediacodec‎ لتفعيل ‎10-bit‎، أم الإبقاء على ‎8-bit‎؟'
+                            : 'Current codec ($mergeCodec) does not support 10-bit.\nSupported 10-bit codecs: hevc_mediacodec / libx265 / libx264 / libsvtav1 / libvpx-vp9.\n\nSwitch to hevc_mediacodec for 10-bit, or keep 8-bit?',
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontSize: 13, height: 1.5),
+                      ),
                     ),
                     actionsAlignment: MainAxisAlignment.center,
                     actions: [
+                      OutlinedButton(
+                        onPressed: () => Navigator.pop(ctx, false),
+                        child: Text(ar ? 'إلغاء (8-bit)' : 'Cancel (8-bit)'),
+                      ),
                       FilledButton(
-                        onPressed: () => Navigator.pop(ctx),
-                        child: Text(ar ? 'حسناً' : 'OK'),
+                        onPressed: () => Navigator.pop(ctx, true),
+                        child: Text(ar ? 'حسناً (HEVC 10-bit)' : 'OK (HEVC 10-bit)'),
                       ),
                     ],
                   ),
                 );
+                if (switchHevc == true) {
+                  setState(() {
+                    mergeCodec = 'hevc_mediacodec';
+                    mergeBitDepth = '10';
+                  });
+                  await _prepareMergeImagesCommand();
+                }
                 return;
               }
               setState(() => mergeBitDepth = v);
@@ -3196,23 +3255,23 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           if (mergeCodec == 'libx264' && mergeBitDepth == '10') ...[
             const SizedBox(height: 8),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               decoration: BoxDecoration(
-                color: Colors.orange.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: Colors.orange.withValues(alpha: 0.45)),
+                color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.10),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.35)),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.warning_amber_rounded, color: Colors.orange, size: 20),
+                  Icon(Icons.info_outline_rounded, color: Theme.of(context).colorScheme.primary, size: 20),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       ar
-                          ? 'تنبيه: بعض الهواتف ومشغلات النظام لا تدعم تشغيل فيديو 10-bit بهذا الترميز؛ استخدم مشغل VLC أو MPV أو MX Player لتشغيله.'
-                          : 'Warning: Some phones and stock players do not support 10-bit playback with this codec; use VLC, MPV, or MX Player to play it.',
-                      style: const TextStyle(fontSize: 12.5, height: 1.4),
+                          ? 'تنبيه: بعض الهواتف ومشغلات النظام لا تدعم تشغيل فيديو ‎10-bit‎ بهذا الترميز؛ استخدم مشغل VLC أو MPV أو MX Player لتشغيله.'
+                          : 'Notice: Some phones and stock players do not support 10-bit playback with this codec; use VLC, MPV, or MX Player to play it.',
+                      style: const TextStyle(fontSize: 12.5, height: 1.45),
                     ),
                   ),
                 ],
