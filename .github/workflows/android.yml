@@ -161,7 +161,7 @@ jobs:
           build_cmake_lib() {
             local name="$1"; shift
             echo "=== Building $name ==="
-            if cmake -S "$name" -B "$name/build" -G Ninja               -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake               -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API               -DCMAKE_INSTALL_PREFIX=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX               -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release "$@"; then
+            if cmake -S "$name" -B "$name/build" -G Ninja               -DCMAKE_TOOLCHAIN_FILE=$NDK/build/cmake/android.toolchain.cmake               -DANDROID_ABI=arm64-v8a -DANDROID_PLATFORM=android-$API               -DCMAKE_INSTALL_PREFIX=$PREFIX -DCMAKE_PREFIX_PATH=$PREFIX               -DCMAKE_HAVE_LIBC_PTHREAD=1 -DCMAKE_USE_PTHREADS_INIT=1               -DBUILD_SHARED_LIBS=OFF -DCMAKE_BUILD_TYPE=Release "$@"; then
               ninja -C "$name/build" install || echo "⚠️ Warn: $name install skipped"
             else
               echo "⚠️ Warn: $name configure skipped"
@@ -225,8 +225,8 @@ jobs:
           gh repo clone ultravideo/kvazaar kvazaar -- --depth 1 --branch v2.3.1
           build_cmake_lib kvazaar
 
-          curl -fsSL https://xvid.com -o xvid.tar.gz && tar -xzf xvid.tar.gz
-          (cd xvidcore/build/generic && CC=$CC AR=$AR RANLIB=$RANLIB STRIP=$STRIP ./configure --host=$TARGET --prefix=$PREFIX --disable-assembly && make -j$(nproc) && make install && rm -f $PREFIX/lib/libxvidcore.so*) || true
+          (gh repo clone jellyfin/xvidcore xvidcore -- --depth 1 || (curl -fsSL https://xvid.com -o xvid.tar.gz && tar -xzf xvid.tar.gz)) || true
+          [ -d xvidcore/build/generic ] && (cd xvidcore/build/generic && CC=$CC AR=$AR RANLIB=$RANLIB STRIP=$STRIP ./configure --host=$TARGET --prefix=$PREFIX --disable-assembly && make -j$(nproc) && make install && rm -f $PREFIX/lib/libxvidcore.so*) || true
 
           gh repo clone uclouvain/openjpeg openjpeg -- --depth 1 --branch v2.5.3
           build_cmake_lib openjpeg -DBUILD_CODEC=OFF
