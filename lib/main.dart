@@ -1269,7 +1269,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       }
     }
 
-    if (mediaType == 'image' && imgToolMode == 0 && convertImgPaths.length > 1) {
+    if (imgToolMode == 0 && convertImgPaths.length > 1 && cmdCtrl.text.contains(convertImgPaths.first)) {
       final rootDir = await _resolveOutputDir();
       if (!await rootDir.exists()) await rootDir.create(recursive: true);
       final now = DateTime.now();
