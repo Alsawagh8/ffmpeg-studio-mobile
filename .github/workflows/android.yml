@@ -207,7 +207,7 @@ jobs:
           gh repo clone videolan/dav1d dav1d -- --depth 1 --branch 1.5.1
           meson setup dav1d/build dav1d --cross-file=cross_arm64_resolved.txt --prefix=$PREFIX --default-library=static -Denable_tools=false -Denable_tests=false -Denable_asm=false && ninja -C dav1d/build install || true
 
-          mkdir -p libaom && (curl -fsSL "https://googlesource.com" | tar -xz -C libaom || (rm -rf libaom && git clone --depth 1 https://github.com libaom))
+          gh repo clone jbevain/aom libaom -- --depth 1 || gh repo clone Distrotech/aom libaom -- --depth 1
           build_cmake_lib libaom -DENABLE_DOCS=0 -DENABLE_EXAMPLES=0 -DENABLE_TESTDATA=0 -DENABLE_TESTS=0 -DENABLE_TOOLS=0 -DCONFIG_RUNTIME_CPU_DETECT=0
 
           gh repo clone AcademySoftwareFoundation/openapv openapv -- --depth 1
