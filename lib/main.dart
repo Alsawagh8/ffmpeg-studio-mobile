@@ -242,6 +242,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void>? _prepFuture;
   int subMode = 2;
   List<String> audioTracks = [];
+  int detectedVideoHeight = 0;
   Set<int> selectedAudioTracks = {};
   bool showAudioTracksPanel = false;
   bool showSubTracksDropdown = false;
@@ -502,7 +503,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _refreshCommand() async {
     final hwWarns = _computeHardwareWarnings();
     if (inputPath.isEmpty) {
-      setState(() => warnings = hwWarns);
+      final compatWarns = RustCoreBridge.checkCompatibility(format, videoCodec, audioCodec, ar);
+      setState(() => warnings = [...hwWarns, ...compatWarns]);
       return;
     }
     final outPath = await _buildOutputPath();
@@ -618,6 +620,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
             double dur = 0.0;
             final durMatch = RegExp(r'Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)').firstMatch(pOut);
             if (durMatch != null) dur = (int.parse(durMatch.group(1)!) * 3600) + (int.parse(durMatch.group(2)!) * 60) + (double.tryParse(durMatch.group(3)!) ?? 0.0);
+            detectedVideoHeight = 0;
             final streamLines = <String>[], foundAudio = <String>[], foundSubs = <String>[];
             for (final rawLine in pOut.split('\n')) {
               final tLine = rawLine.trim();
@@ -633,7 +636,12 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
                   foundSubs.add('#${foundSubs.length + 1} ${mTag != null ? "[${mTag.group(1)}] " : ""}$info');
                   streamLines.add('💬 Subtitle: $info');
                 } else if (tLine.contains(': Video:')) {
-                  streamLines.add('🎬 Video: ${tLine.split(': Video:').last.trim()}');
+                  final vInfo = tLine.split(': Video:').last.trim();
+                  streamLines.add('🎬 Video: $vInfo');
+                  final dimMatch = RegExp(r'\b(\d{3,4})x(\d{3,4})\b').firstMatch(vInfo);
+                  if (dimMatch != null) {
+                    detectedVideoHeight = int.tryParse(dimMatch.group(2)!) ?? detectedVideoHeight;
+                  }
                 }
               }
             }
@@ -1629,8 +1637,10 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         videoCodec = 'libwebp'; audioCodec = 'none';
       } else if (f == 'avif') {
         videoCodec = 'libsvtav1'; audioCodec = 'none';
-      } else if (f == 'mp4' || f == 'm4a') {
-        if (vcL.contains('vp8') || vcL.contains('vp9') || vcL.contains('theora') || vcL.contains('wmv')) {
+      } else if (f == 'mp4' || f == 'm4a' || f == 'mov' || f == 'avi' || f == 'flv' || f == '3gp' || f == 'ts') {
+        if (vcL.contains('vp8')) {
+          format = 'webm';
+        } else if (vcL.contains('vp9') || vcL.contains('theora') || vcL.contains('wmv')) {
           format = 'mkv';
         }
         final acL = audioCodec.toLowerCase();
@@ -1864,27 +1874,72 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       MapEntry('32', ar ? '32 - حجم صغير' : '32 - Small Size'),
       MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
     ];
-    final brItems = isHwCodec
-        ? <MapEntry<String, String>>[
-            MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
-            MapEntry('1000k', ar ? '1000k — دقة منخفضة (480p)' : '1000k — Low Quality (480p)'),
-            MapEntry('2000k', ar ? '2000k — دقة متوسطة (720p)' : '2000k — Medium Quality (720p)'),
-            MapEntry('3500k', ar ? '3500k — دقة جيدة / عالية (720p/1080p)' : '3500k — Good / High Quality'),
-            MapEntry('5000k', ar ? '5000k — جودة ممتازة (1080p)' : '5000k — Excellent Quality (1080p)'),
-            MapEntry('8000k', ar ? '8000k — جودة فائقة (1080p/4K)' : '8000k — Ultra Quality (1080p/4K)'),
-            MapEntry('12000k', ar ? '12000k — جودة أرشيفية (4K)' : '12000k — Archival Quality (4K)'),
-            MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
-          ]
-        : <MapEntry<String, String>>[
-            MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
-            const MapEntry('2000k', '2 Mbps (2000k)'),
-            const MapEntry('4000k', '4 Mbps (4000k)'),
-            const MapEntry('6000k', '6 Mbps (6000k)'),
-            const MapEntry('8000k', '8 Mbps (8000k - HD)'),
-            const MapEntry('12000k', '12 Mbps (12000k - FullHD)'),
-            const MapEntry('20000k', '20 Mbps (20000k - 4K)'),
-            MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
-          ];
+    int effHeight = detectedVideoHeight;
+    final scaleMatch = RegExp(r'scale=(-?\d+):(-?\d+)').firstMatch(vfChain);
+    if (scaleMatch != null) {
+      final sw = int.tryParse(scaleMatch.group(1)!) ?? 0;
+      final sh = int.tryParse(scaleMatch.group(2)!) ?? 0;
+      if (sh > 0) {
+        effHeight = sh;
+      } else if (sw > 0) {
+        effHeight = (sw * 9 / 16).round();
+      }
+    }
+
+    final List<MapEntry<String, String>> brItems;
+    if (effHeight > 0 && effHeight <= 540) {
+      brItems = [
+        MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+        MapEntry('400k', ar ? '400k — مضغوط (480p)' : '400k — Compact (480p)'),
+        MapEntry('600k', ar ? '600k — جودة جيدة (480p)' : '600k — Good Quality (480p)'),
+        MapEntry('1000k', ar ? '1000k — جودة عالية (480p)' : '1000k — High Quality (480p)'),
+        MapEntry('1500k', ar ? '1500k — جودة عالية جداً (480p)' : '1500k — Very High Quality (480p)'),
+        MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
+      ];
+    } else if (effHeight > 540 && effHeight <= 800) {
+      brItems = [
+        MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+        MapEntry('700k', ar ? '700k — مضغوط (720p)' : '700k — Compact (720p)'),
+        MapEntry('1000k', ar ? '1000k — جودة عالية (720p)' : '1000k — High Quality (720p)'),
+        MapEntry('1500k', ar ? '1500k — جودة عالية جداً (720p)' : '1500k — Very High Quality (720p)'),
+        MapEntry('2500k', ar ? '2500k — جودة فائقة (720p)' : '2500k — Ultra Quality (720p)'),
+        MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
+      ];
+    } else if (effHeight > 800 && effHeight <= 1200) {
+      brItems = [
+        MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+        MapEntry('1500k', ar ? '1500k — مضغوط (1080p)' : '1500k — Compact (1080p)'),
+        MapEntry('2000k', ar ? '2000k — جودة جيدة (1080p)' : '2000k — Good Quality (1080p)'),
+        MapEntry('3000k', ar ? '3000k — جودة عالية (1080p)' : '3000k — High Quality (1080p)'),
+        MapEntry('4000k', ar ? '4000k — جودة عالية جداً (1080p)' : '4000k — Very High Quality (1080p)'),
+        MapEntry('6000k', ar ? '6000k — جودة فائقة (1080p)' : '6000k — Ultra Quality (1080p)'),
+        MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
+      ];
+    } else if (effHeight > 1200) {
+      brItems = [
+        MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+        MapEntry('6000k', ar ? '6000k — مضغوط (4K)' : '6000k — Compact (4K)'),
+        MapEntry('8000k', ar ? '8000k — جودة جيدة (4K)' : '8000k — Good Quality (4K)'),
+        MapEntry('10000k', ar ? '10000k — جودة عالية (4K)' : '10000k — High Quality (4K)'),
+        MapEntry('15000k', ar ? '15000k — جودة عالية جداً (4K)' : '15000k — Very High Quality (4K)'),
+        MapEntry('25000k', ar ? '25000k — جودة فائقة (4K)' : '25000k — Ultra Quality (4K)'),
+        MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
+      ];
+    } else {
+      brItems = [
+        MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
+        MapEntry('1000k', ar ? '1000k — جودة عالية (720p)' : '1000k — High (720p)'),
+        MapEntry('2000k', ar ? '2000k — جودة جيدة (1080p)' : '2000k — Good (1080p)'),
+        MapEntry('3000k', ar ? '3000k — جودة عالية (1080p)' : '3000k — High (1080p)'),
+        MapEntry('4000k', ar ? '4000k — جودة عالية جداً (1080p)' : '4000k — Very High (1080p)'),
+        MapEntry('8000k', ar ? '8000k — جودة جيدة (4K)' : '8000k — Good (4K)'),
+        MapEntry('10000k', ar ? '10000k — جودة عالية (4K)' : '10000k — High (4K)'),
+        MapEntry('custom', ar ? '✏️ مخصص (Custom)...' : '✏️ Custom...'),
+      ];
+    }
+    if (vBitratePreset.isNotEmpty && !brItems.any((e) => e.key == vBitratePreset)) {
+      brItems.insert(brItems.length - 1, MapEntry(vBitratePreset, vBitratePreset));
+    }
     final pOpts = _presetOptionsForCodec(videoCodec);
     final hasPresets = pOpts.length > 1;
     if (!pOpts.contains(preset)) preset = '';
@@ -1915,33 +1970,31 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           },
           ),
         ),
-        if (!isHwCodec) ...[
-          const SizedBox(height: 12),
-          Opacity(
-            opacity: allowCrf ? 1.0 : 0.45,
-            child: _StyledDropdown<String>(
-              value: allowCrf ? crfPreset : '',
-              decoration: InputDecoration(
-                labelText: allowCrf ? (ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor') : (ar ? 'معامل الجودة (غير متاح لهذا الترميز)' : 'Quality (N/A)'),
-              ),
-              items: qItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
-              onChanged: allowCrf ? (v) {
-                if (v != null) {
-                  setState(() { crfPreset = v; customCrf = v == 'custom'; if (!customCrf) crf = v; });
-                  _refreshCommand();
-                }
-              } : null,
+        const SizedBox(height: 12),
+        Opacity(
+          opacity: allowCrf ? 1.0 : 0.45,
+          child: _StyledDropdown<String>(
+            value: allowCrf ? crfPreset : '',
+            decoration: InputDecoration(
+              labelText: allowCrf ? (ar ? 'معامل الجودة (CRF / CQ)' : 'Quality Factor') : (ar ? 'معامل الجودة (غير متاح لهذا الترميز)' : 'Quality (N/A)'),
             ),
+            items: qItems.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
+            onChanged: allowCrf ? (v) {
+              if (v != null) {
+                setState(() { crfPreset = v; customCrf = v == 'custom'; if (!customCrf) crf = v; });
+                _refreshCommand();
+              }
+            } : null,
           ),
-          if (allowCrf && customCrf) ...[
-            const SizedBox(height: 8),
-            TextFormField(
-              initialValue: crf,
-              decoration: InputDecoration(labelText: ar ? 'أدخل رقم الجودة المخصص' : 'Custom Quality Value'),
-              keyboardType: TextInputType.number,
-              onChanged: (v) { crf = v; _refreshCommand(); },
-            ),
-          ],
+        ),
+        if (allowCrf && customCrf) ...[
+          const SizedBox(height: 8),
+          TextFormField(
+            initialValue: crf,
+            decoration: InputDecoration(labelText: ar ? 'أدخل رقم الجودة المخصص' : 'Custom Quality Value'),
+            keyboardType: TextInputType.number,
+            onChanged: (v) { crf = v; _refreshCommand(); },
+          ),
         ],
         const SizedBox(height: 12),
         Opacity(

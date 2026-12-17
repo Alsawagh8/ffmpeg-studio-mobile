@@ -107,7 +107,13 @@ pub fn check_compatibility(fmt_raw: &str, vcodec_raw: &str, acodec_raw: &str, is
     let ac = acodec_raw.split_whitespace().next().unwrap_or("").to_lowercase();
 
     if !vc.is_empty() && !vc.starts_with("none") {
-        if fmt == "webm" && !(vc.contains("vp8") || vc.contains("vp9") || vc.contains("av1")) {
+        if (vc == "libvpx" || vc.contains("vp8")) && fmt != "webm" && fmt != "mkv" {
+            warns.push(if is_ar {
+                format!("⚠️ ترميز VP8 يتطلب حاوية WebM أو MKV (حاوية {} لا تدعمه).", fmt.to_uppercase())
+            } else {
+                format!("⚠️ VP8 codec requires WebM or MKV container ({} is unsupported).", fmt.to_uppercase())
+            });
+        } else if fmt == "webm" && !(vc == "libvpx" || vc.contains("vp8") || vc.contains("vp9") || vc.contains("av1")) {
             warns.push(if is_ar { "⚠️ حاوية WebM لا تعمل إلا مع ترميزات الفيديو: VP8 (libvpx) أو VP9 (libvpx-vp9) أو AV1 (libsvtav1/av1_mediacodec) فقط.".into() } else { "⚠️ WebM only works with VP8 (libvpx), VP9 (libvpx-vp9), or AV1 video codecs.".into() });
         } else if fmt == "gif" && vc != "gif" && vc != "copy" {
             warns.push(if is_ar { "⚠️ صيغة GIF المتحركة تتطلب اختيار ترميز gif فقط.".into() } else { "⚠️ GIF format requires the gif encoder.".into() });
@@ -178,25 +184,18 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     } else {
         args.extend(["-c:v".into(), vc.clone()]);
         let q_val = req.crf.trim();
-        if !q_val.is_empty() && vc_low != "copy" && !vc_low.starts_with("prores") && !vc_low.starts_with("ffv1") && vc_low != "gif" && vc_low != "apng" {
-            let crf_num = q_val.parse::<f32>().unwrap_or(23.0_f32).clamp(0.0_f32, 63.0_f32);
-            if is_hw {
-                let cq_score = (112.0_f32 - (crf_num * 1.4_f32)).round().clamp(25.0_f32, 92.0_f32) as u32;
-                args.extend(["-rc_mode".into(), "cq".into(), "-q:v".into(), cq_score.to_string()]);
-            } else if vc_low == "libvpx" {
-                let vp8_q = (crf_num.round() as u32).clamp(4, 63);
-                args.extend(["-crf".into(), vp8_q.to_string()]);
-                if req.video_bitrate.trim().is_empty() {
-                    args.extend(["-b:v".into(), "12M".into()]);
-                }
-            } else if vc_low.starts_with("libvpx") {
+        let supports_crf = !is_hw && (vc_low.contains("264") || vc_low.contains("265") || vc_low.contains("svtav1") || vc_low.contains("vpx") || vc_low.contains("aom"));
+        if !q_val.is_empty() && supports_crf {
+            if vc_low.contains("vp9") {
                 args.extend(["-crf".into(), q_val.to_string()]);
                 if req.video_bitrate.trim().is_empty() {
                     args.extend(["-b:v".into(), "0".into()]);
                 }
-            } else if vc_low == "mpeg4" || vc_low == "mpeg2video" || vc_low == "wmv2" {
-                let qscale = ((crf_num / 4.2).round() as u32).clamp(2, 31);
-                args.extend(["-q:v".into(), qscale.to_string()]);
+            } else if vc_low.contains("vpx") {
+                args.extend(["-crf".into(), q_val.to_string()]);
+                if req.video_bitrate.trim().is_empty() {
+                    args.extend(["-b:v".into(), "10M".into()]);
+                }
             } else {
                 args.extend(["-crf".into(), q_val.to_string()]);
             }
@@ -527,6 +526,6 @@ mod tests {
         let mut r = sample_req();
         r.video_codec = "hevc_mediacodec".into();
         let res = build_ffmpeg_command(&r);
-        assert!(res.preview.contains("-c:v hevc_mediacodec -rc_mode cq -q:v 73 -profile:v main10 -pix_fmt p010le"));
+        assert!(res.preview.contains("-c:v hevc_mediacodec -profile:v main10 -pix_fmt p010le"));
     }
 }
