@@ -503,7 +503,38 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   Future<void> _refreshCommand() async {
     final hwWarns = _computeHardwareWarnings();
     if (inputPath.isEmpty) {
-      final compatWarns = RustCoreBridge.checkCompatibility(format, videoCodec, audioCodec, ar);
+      final probeCmd = RustCoreBridge.buildCommand({
+        'input_path': 'input.mp4',
+        'output_path': 'output.$format',
+        'format': format,
+        'video_codec': videoCodec,
+        'crf': '',
+        'video_bitrate': '',
+        'fps': '',
+        'preset': '',
+        'bit_depth': bitDepth,
+        'chroma': chroma,
+        'extra_video_args': '',
+        'trim_start': '',
+        'trim_end': '',
+        'audio_codec': audioCodec,
+        'audio_bitrate': '',
+        'audio_channels': '',
+        'sample_rate': '',
+        'volume_db': '',
+        'loudnorm': false,
+        'sub_path': '',
+        'sub_mode': 0,
+        'sub_font_size': '',
+        'sub_color': '',
+        'sub_delay': '',
+        'sub_lang': '',
+        'vf_chain': '',
+        'af_chain': '',
+        'extra_global_args': '',
+        'is_arabic': ar,
+      });
+      final compatWarns = (probeCmd['warnings'] as List?)?.map((e) => e.toString()).toList() ?? <String>[];
       setState(() => warnings = [...hwWarns, ...compatWarns]);
       return;
     }
