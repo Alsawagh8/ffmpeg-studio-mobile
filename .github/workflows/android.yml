@@ -254,7 +254,6 @@ jobs:
           name: FFmpeg-Studio-Mobile
           path: |
             build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v*.apk
-            build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v*.aab
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
