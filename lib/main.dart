@@ -534,7 +534,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         'extra_global_args': '',
         'is_arabic': ar,
       });
-      final compatWarns = (probeCmd['warnings'] as List?)?.map((e) => e.toString()).toList() ?? <String>[];
+      final compatWarns = probeCmd.warnings;
       setState(() => warnings = [...hwWarns, ...compatWarns]);
       return;
     }
