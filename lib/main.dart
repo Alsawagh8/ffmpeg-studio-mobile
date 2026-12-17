@@ -474,8 +474,8 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   List<String> _computeHardwareWarnings() {
     final w = <String>[];
     final vc = videoCodec.toLowerCase();
-    final only420 = vc.contains('svtav1') || vc.contains('mediacodec') || vc.contains('(vp8)') || vc == 'libvpx' || vc == 'mpeg4' || vc == 'mpeg2video' || vc == 'wmv2' || vc == 'gif' || vc == 'libwebp' || vc == 'apng';
-    final only8Bit = vc.contains('h264_mediacodec') || vc.contains('av1_mediacodec') || vc.contains('(vp8)') || vc == 'libvpx' || vc == 'mpeg4' || vc == 'mpeg2video' || vc == 'wmv2' || vc == 'gif' || vc == 'libwebp' || vc == 'apng';
+    final only420 = vc.startsWith('ffv1') || vc.contains('svtav1') || vc.contains('mediacodec') || vc.contains('(vp8)') || vc == 'libvpx' || vc == 'mpeg4' || vc == 'mpeg2video' || vc == 'wmv2' || vc == 'gif' || vc == 'libwebp' || vc == 'apng';
+    final only8Bit = vc.startsWith('ffv1') || vc.contains('h264_mediacodec') || vc.contains('av1_mediacodec') || vc.contains('(vp8)') || vc == 'libvpx' || vc == 'mpeg4' || vc == 'mpeg2video' || vc == 'wmv2' || vc == 'gif' || vc == 'libwebp' || vc == 'apng';
     if (only420 && chroma != '420') chroma = '420';
     if (only8Bit && bitDepth == '10') bitDepth = '8';
     if (vc.startsWith('prores')) {
@@ -2083,47 +2083,50 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
           ),
         ),
         const SizedBox(height: 12),
-        Opacity(
-          opacity: isDecomp ? 0.45 : 1.0,
-          child: Row(children: [
-            Expanded(
-              child: _StyledDropdown<String>(
-                value: bitDepth,
-              labelText: ar ? 'عمق الألوان' : 'Color Depth',
-              items: [
-                const DropdownMenuItem(value: '8', child: Text('\u200E8-bit')),
-                DropdownMenuItem(
-                  value: '10',
-                  enabled: allow10Bit,
-                  child: Text(allow10Bit ? '\u200E10-bit (HDR/Pro)' : (ar ? '\u200E10-bit (غير مدعوم)' : '\u200E10-bit (N/A)'), style: TextStyle(color: allow10Bit ? null : Colors.grey)),
+        Builder(builder: (context) {
+          final allowBitAndChroma = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('none') && vcLow != 'gif' && vcLow != 'libwebp' && vcLow != 'apng';
+          return Opacity(
+            opacity: allowBitAndChroma ? 1.0 : 0.45,
+            child: Row(children: [
+              Expanded(
+                child: _StyledDropdown<String>(
+                  value: bitDepth,
+                  labelText: ar ? 'عمق الألوان' : 'Color Depth',
+                  items: [
+                    const DropdownMenuItem(value: '8', child: Text('\u200E8-bit')),
+                    DropdownMenuItem(
+                      value: '10',
+                      enabled: allow10Bit,
+                      child: Text(allow10Bit ? '\u200E10-bit (HDR/Pro)' : (ar ? '\u200E10-bit (غير مدعوم)' : '\u200E10-bit (N/A)'), style: TextStyle(color: allow10Bit ? null : Colors.grey)),
+                    ),
+                  ],
+                  onChanged: allowBitAndChroma ? (v) { if (v != null && (v != '10' || allow10Bit)) { setState(() => bitDepth = v); _refreshCommand(); } } : null,
                 ),
-              ],
-              onChanged: (v) { if (v != null && (v != '10' || allow10Bit)) { setState(() => bitDepth = v); _refreshCommand(); } },
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: _StyledDropdown<String>(
-              value: chroma,
-              labelText: ar ? 'تنسيق البكسل' : 'Chroma',
-              items: [
-                const DropdownMenuItem(value: '420', child: Text('4:2:0')),
-                DropdownMenuItem(
-                  value: '422',
-                  enabled: allowHighChroma,
-                  child: Text(allowHighChroma ? '4:2:2' : (ar ? '4:2:2 (غير مدعوم)' : '4:2:2 (N/A)'), style: TextStyle(color: allowHighChroma ? null : Colors.grey)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _StyledDropdown<String>(
+                  value: chroma,
+                  labelText: ar ? 'تنسيق البكسل' : 'Chroma',
+                  items: [
+                    const DropdownMenuItem(value: '420', child: Text('4:2:0')),
+                    DropdownMenuItem(
+                      value: '422',
+                      enabled: allowHighChroma,
+                      child: Text(allowHighChroma ? '4:2:2' : (ar ? '4:2:2 (غير مدعوم)' : '4:2:2 (N/A)'), style: TextStyle(color: allowHighChroma ? null : Colors.grey)),
+                    ),
+                    DropdownMenuItem(
+                      value: '444',
+                      enabled: allowHighChroma,
+                      child: Text(allowHighChroma ? '4:4:4' : (ar ? '4:4:4 (غير مدعوم)' : '4:4:4 (N/A)'), style: TextStyle(color: allowHighChroma ? null : Colors.grey)),
+                    ),
+                  ],
+                  onChanged: allowBitAndChroma ? (v) { if (v != null && (v == '420' || allowHighChroma)) { setState(() => chroma = v); _refreshCommand(); } } : null,
                 ),
-                DropdownMenuItem(
-                  value: '444',
-                  enabled: allowHighChroma,
-                  child: Text(allowHighChroma ? '4:4:4' : (ar ? '4:4:4 (غير مدعوم)' : '4:4:4 (N/A)'), style: TextStyle(color: allowHighChroma ? null : Colors.grey)),
-                ),
-              ],
-              onChanged: isDecomp ? null : (v) { if (v != null && (v == '420' || allowHighChroma)) { setState(() => chroma = v); _refreshCommand(); } },
-            ),
-          ),
-        ]),
-        ),
+              ),
+            ]),
+          );
+        }),
         const SizedBox(height: 12),
         OutlinedButton.icon(
           onPressed: () => setState(() => showDecompPanel = !showDecompPanel),
