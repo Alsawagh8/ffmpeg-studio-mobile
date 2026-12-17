@@ -372,12 +372,13 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
           if (fOut.contains(fname)) fSet.add(fname);
         }
         final parsedFilters = <MapEntry<String, String>>[];
-        for (final line in fOut.split('\n')) {
-          final mF = RegExp(r'^\s*[T\.S\.C\.]{3}\s+([a-zA-Z0-9_]+)\s+(?:V|A|N)->(?:V|A|N)\s+(.*)\$').firstMatch(line);
+        for (final rawLine in fOut.split('\n')) {
+          final line = rawLine.trim();
+          final mF = RegExp(r'^[TSC\.]{2,4}\s+([a-zA-Z0-9_]+)\s+[VAN|]+->[VAN|]+\s+(.*)').firstMatch(line);
           if (mF != null) {
             final fName = mF.group(1)!.trim();
             final fDesc = mF.group(2)!.trim();
-            parsedFilters.add(MapEntry(fName, fDesc));
+            if (fName.isNotEmpty) parsedFilters.add(MapEntry(fName, fDesc));
           }
         }
         if (parsedFilters.isNotEmpty) {
@@ -387,17 +388,20 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       try {
         final re = await Process.run(bin, ['-hide_banner', '-encoders'], environment: {'LD_LIBRARY_PATH': File(bin).parent.path});
         final eOut = '${re.stdout}\n${re.stderr}';
+        final mainVSet = found.map((e) => e.split(' ').first).toSet();
+        const mainASet = {'copy', 'aac', 'libopus', 'eac3', 'ac3', 'flac', 'alac', 'libmp3lame', 'vorbis', 'dts', 'pcm_s16le', 'pcm_s24le', 'none'};
         final vList = <MapEntry<String, String>>[];
         final aList = <MapEntry<String, String>>[];
-        for (final line in eOut.split('\n')) {
-          final mE = RegExp(r'^\s*([VA])[F\.S\.X\.B\.D\.]{5}\s+([a-zA-Z0-9_\-]+)\s+(.*)\$').firstMatch(line);
+        for (final rawLine in eOut.split('\n')) {
+          final line = rawLine.trim();
+          final mE = RegExp(r'^([VA])[FSXBD\.]{5}\s+([a-zA-Z0-9_\-]+)\s+(.*)').firstMatch(line);
           if (mE != null) {
             final kind = mE.group(1)!;
             final encName = mE.group(2)!.trim();
             final encDesc = mE.group(3)!.trim();
-            if (kind == 'V') {
+            if (kind == 'V' && !mainVSet.contains(encName)) {
               vList.add(MapEntry(encName, encDesc));
-            } else if (kind == 'A') {
+            } else if (kind == 'A' && !mainASet.contains(encName)) {
               aList.add(MapEntry(encName, encDesc));
             }
           }
@@ -2182,6 +2186,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                       await _showCodecWarningPopupIfNeeded();
                     },
                   );
+                  if (mounted) setState(() {});
                   return;
                 }
                 if (v != null && !v.startsWith('_hdr_')) {
@@ -2576,6 +2581,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                     _refreshCommand();
                   },
                 );
+                if (mounted) setState(() {});
                 return;
               }
               if (v != null && !v.startsWith('_hdr_')) {
