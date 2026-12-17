@@ -1269,6 +1269,84 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       }
     }
 
+    if (mediaType == 'image' && imgToolMode == 0 && convertImgPaths.length > 1) {
+      final rootDir = await _resolveOutputDir();
+      if (!await rootDir.exists()) await rootDir.create(recursive: true);
+      final now = DateTime.now();
+      final stamp = '${now.year}${now.month.toString().padLeft(2, '0')}${now.day.toString().padLeft(2, '0')}_${now.hour.toString().padLeft(2, '0')}${now.minute.toString().padLeft(2, '0')}${now.second.toString().padLeft(2, '0')}';
+      final albumName = 'Batch_${imgFormat.toUpperCase()}_$stamp';
+      final batchDir = Directory('${rootDir.path}/$albumName');
+      if (!await batchDir.exists()) await batchDir.create(recursive: true);
+      final supDir = await getApplicationSupportDirectory();
+      final fcFile = File('${supDir.path}/fonts.conf');
+      if (!await fcFile.exists()) await _writeFontconfigFile(fontsDir);
+      final envMap = {'LD_LIBRARY_PATH': File(binPath).parent.path, 'FONTCONFIG_FILE': fcFile.path, 'FONTCONFIG_PATH': supDir.path, 'XDG_CACHE_HOME': supDir.path};
+      String vArgs;
+      if (imgFormat == 'webp') {
+        vArgs = '-c:v libwebp -quality ${imgQuality.toInt()}';
+      } else if (imgFormat == 'avif') {
+        final crfVal = (63 - (imgQuality * 0.5)).round().clamp(12, 55);
+        if (availableVideoCodecs.contains('libsvtav1')) {
+          vArgs = '-vf scale=trunc(iw/2)*2:trunc(ih/2)*2 -pix_fmt yuv420p -c:v libsvtav1 -crf $crfVal -preset 6 -svtav1-params lp=1:lookahead=0 -frames:v 1';
+        } else {
+          vArgs = '-c:v libaom-av1 -crf $crfVal -still-picture 1';
+        }
+      } else if (imgFormat == 'jpg') {
+        final qVal = (31 - (imgQuality * 0.29)).round().clamp(2, 31);
+        vArgs = '-c:v mjpeg -q:v $qVal';
+      } else {
+        vArgs = '-c:v png';
+      }
+      final vArgsList = _splitArgs(vArgs);
+      final totalImgs = convertImgPaths.length;
+      final usedNames = <String>{};
+      final batchLog = StringBuffer();
+      int successCount = 0;
+      for (int idx = 0; idx < totalImgs; idx++) {
+        if (!mounted || myGen != _runGen || _cancelRequested) break;
+        final src = convertImgPaths[idx];
+        var base = src.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
+        if (usedNames.contains(base.toLowerCase())) {
+          base = '${base}_${idx + 1}';
+        }
+        usedNames.add(base.toLowerCase());
+        final out = '${batchDir.path}/${base}_studio.$imgFormat';
+        if (mounted && myGen == _runGen) {
+          final pct = ((idx / totalImgs) * 100).toStringAsFixed(1);
+          setState(() {
+            progress = idx / totalImgs;
+            statusText = '${idx + 1} / $totalImgs • $pct%';
+          });
+        }
+        final proc = await Process.start(binPath, ['-y', '-i', src, ...vArgsList, out], environment: envMap);
+        _activeProcess = proc;
+        proc.stdout.drain();
+        proc.stderr.transform(const SystemEncoding().decoder).listen((c) => batchLog.write(c));
+        final code = await proc.exitCode;
+        _activeProcess = null;
+        if (code == 0) {
+          successCount++;
+          _scanMediaFile('"$out"');
+        }
+      }
+      await _setKeepScreenOn(false);
+      await _cleanTempCache(keepThumb: true);
+      if (!mounted || myGen != _runGen) return;
+      setState(() {
+        isRunning = false;
+        _lastFullLog = batchLog.toString();
+        if (_cancelRequested) {
+          statusText = ar ? '⏹️ تم إيقاف التحويل ($successCount / $totalImgs) في مجلد $albumName' : '⏹️ Stopped ($successCount / $totalImgs) in $albumName';
+        } else if (successCount > 0) {
+          progress = 1.0;
+          statusText = ar ? '✅ تم حفظ $successCount صورة في مجلد: $albumName' : '✅ Saved $successCount images in folder: $albumName';
+        } else {
+          statusText = ar ? '❌ فشل تحويل الصور' : '❌ Image batch conversion failed';
+        }
+      });
+      return;
+    }
+
     final logLines = <String>[];
     final logBuf = StringBuffer();
     final baseArgs = _splitArgs(cmd);
@@ -2396,9 +2474,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
   Future<void> _prepareImageCommand() async {
     final targets = convertImgPaths.isNotEmpty ? convertImgPaths : (inputPath.isNotEmpty ? [inputPath] : <String>[]);
     if (targets.isEmpty) return;
-    Directory dir = Platform.isAndroid
-        ? Directory('/storage/emulated/0/Download/FFmpegStudio')
-        : await getApplicationDocumentsDirectory();
+    final dir = await _resolveOutputDir();
     if (!await dir.exists()) await dir.create(recursive: true);
     final firstSrc = targets.first;
     final base = firstSrc.split('/').last.replaceAll(RegExp(r'\.[^.]+$'), '');
@@ -2421,7 +2497,9 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     }
     setState(() {
       cmdCtrl.text = 'ffmpeg -y -i "$firstSrc" $vArgs "$out"';
-      statusText = ar ? 'جاهز — اضغط بدء التحويل' : 'Ready — press Start';
+      statusText = targets.length > 1
+          ? (ar ? 'جاهز لتحويل ${targets.length} صورة داخل مجلد ألبوم مستقل — اضغط بدء التحويل' : 'Ready to batch convert ${targets.length} images into a dedicated folder — press Start')
+          : (ar ? 'جاهز — اضغط بدء التحويل' : 'Ready — press Start');
     });
   }
 
@@ -2462,19 +2540,8 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     final fpsVal = (double.tryParse(mergeFps.trim()) ?? 24.0).clamp(0.1, 240.0);
     Directory baseDir = await _resolveOutputDir();
     if (!await baseDir.exists()) await baseDir.create(recursive: true);
-    final tmpDir = await getTemporaryDirectory();
-    final listFile = File('${tmpDir.path}/ff_img_list_${DateTime.now().millisecondsSinceEpoch}.txt');
     final sorted = List<String>.from(mergeImgPaths)..sort();
     final durPerFrame = (1.0 / fpsVal).toStringAsFixed(6);
-    final sb = StringBuffer();
-    for (final p in sorted) {
-      final safeP = p.replaceAll("'", "'\\''");
-      sb.writeln("file '$safeP'");
-      sb.writeln("duration $durPerFrame");
-    }
-    sb.writeln("file '${sorted.last.replaceAll("'", "'\''")}'");
-    sb.writeln("duration $durPerFrame");
-    await listFile.writeAsString(sb.toString());
     final isVp9 = mergeCodec == 'libvpx-vp9';
     final outExt = isVp9 ? 'webm' : 'mp4';
     final outVid = '${baseDir.path}/merged_images_${DateTime.now().millisecondsSinceEpoch}.$outExt';
@@ -2491,8 +2558,6 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       vEnc = '-c:v libx264 -crf 20 -preset veryfast -pix_fmt yuv420p';
     }
     final outFpsStr = fpsVal < 1.0 ? '24' : (mergeFps.trim().isEmpty ? '24' : mergeFps.trim());
-    final audioIn = mergeAudioPath.isNotEmpty ? ' -i "$mergeAudioPath"' : '';
-    final audioOut = mergeAudioPath.isNotEmpty ? (isVp9 ? ' -c:a libopus -b:a 160k -shortest' : ' -c:a aac -b:a 192k -shortest') : '';
     bool isPortrait = false;
     try {
       final firstBytes = await File(sorted.first).readAsBytes();
@@ -2504,11 +2569,24 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     } catch (_) {}
     final int targetW = isPortrait ? 1080 : 1920;
     final int targetH = isPortrait ? 1920 : 1080;
-    final String scalePadFilter = 'scale=$targetW:$targetH:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p';
+    final inputsSb = StringBuffer();
+    final filterSb = StringBuffer();
+    final concatInputsSb = StringBuffer();
+    for (int i = 0; i < sorted.length; i++) {
+      final escapedImg = sorted[i].replaceAll('"', '\"');
+      inputsSb.write(' -loop 1 -t $durPerFrame -i "$escapedImg"');
+      filterSb.write('[$i:v]scale=$targetW:$targetH:force_original_aspect_ratio=decrease:out_color_matrix=bt709:out_range=tv,pad=$targetW:$targetH:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p,fps=$outFpsStr[v$i];');
+      concatInputsSb.write('[v$i]');
+    }
+    filterSb.write('${concatInputsSb.toString()}concat=n=${sorted.length}:v=1:a=0[outv]');
+    final int audioIdx = sorted.length;
+    final audioIn = mergeAudioPath.isNotEmpty ? ' -i "$mergeAudioPath"' : '';
+    final audioMap = mergeAudioPath.isNotEmpty ? ' -map $audioIdx:a:0' : '';
+    final audioOut = mergeAudioPath.isNotEmpty ? (isVp9 ? ' -c:a libopus -b:a 160k -shortest' : ' -c:a aac -b:a 192k -shortest') : '';
     final String bt709Tags = isVp9 ? '' : ' -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
-      cmdCtrl.text = 'ffmpeg -y -f concat -safe 0 -i "${listFile.path}"$audioIn -vf "$scalePadFilter" -r $outFpsStr $vEnc$bt709Tags$audioOut "$outVid"';
+      cmdCtrl.text = 'ffmpeg -y${inputsSb.toString()}$audioIn -filter_complex "${filterSb.toString()}" -map "[outv]"$audioMap $vEnc$bt709Tags$audioOut "$outVid"';
       statusText = '';
     });
   }
