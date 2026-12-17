@@ -274,7 +274,7 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           TAG_VER="${{ github.ref_name }}"
-          VER_NUM="${TAG_VER#v}"
+          export VER_NUM="${TAG_VER#v}"
           git fetch origin main
           git checkout main
           python3 -c '
