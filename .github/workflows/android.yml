@@ -267,7 +267,6 @@ jobs:
             - Download **`FFmpeg-Studio-Mobile-${{ github.ref_name }}.apk`** below to install directly on your Android device.
           files: |
             build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v*.apk
-            build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v*.aab
 
       - name: Auto-Update README Download Links & Version Badges
         if: startsWith(github.ref, 'refs/tags/v')
