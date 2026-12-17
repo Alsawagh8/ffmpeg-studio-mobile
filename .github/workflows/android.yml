@@ -265,6 +265,33 @@ jobs:
           body: |
             ### FFmpeg Studio Mobile ${{ github.ref_name }}
             Fast, full-featured FFmpeg & Hardware-Accelerated Media Studio for Android (ARM64).
-            - Download **`app-release.apk`** below to install on your Android device.
+            - Download **`FFmpeg-Studio-Mobile-${{ github.ref_name }}.apk`** below to install directly on your Android device.
           files: |
             build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v*.apk
+            build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v*.aab
+
+      - name: Auto-Update README Download Links & Version Badges
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          TAG_VER="${{ github.ref_name }}"
+          VER_NUM="${TAG_VER#v}"
+          git fetch origin main
+          git checkout main
+          python3 -c '
+          import re, os
+          tag = os.environ["TAG_VER"]
+          ver = os.environ["VER_NUM"]
+          p = "README.md"
+          s = open(p, "r", encoding="utf-8").read()
+          s = re.sub(r"Release-v[0-9]+\.[0-9]+\.[0-9]+", f"Release-v{ver}", s)
+          s = re.sub(r"/releases/download/v[0-9]+\.[0-9]+\.[0-9]+/", f"/releases/download/v{ver}/", s)
+          s = re.sub(r"FFmpeg-Studio-Mobile-v[0-9]+\.[0-9]+\.[0-9]+\.apk", f"FFmpeg-Studio-Mobile-v{ver}.apk", s)
+          s = re.sub(r"FFmpeg-Studio-Mobile-v[0-9]+\.[0-9]+\.[0-9]+\.aab", f"FFmpeg-Studio-Mobile-v{ver}.aab", s)
+          open(p, "w", encoding="utf-8").write(s)
+          '
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@github.com"
+          git add README.md
+          git diff --cached --quiet || (git commit -m "Docs: Auto-update README download links to ${TAG_VER} [skip ci]" && git push origin main)
+        env:
+          TAG_VER: ${{ github.ref_name }}
