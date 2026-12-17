@@ -1648,35 +1648,57 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
   }
 
   void _autoFixFormatCompatibility() {
-    final f = format.toLowerCase();
-    final vcL = videoCodec.toLowerCase();
+    var f = format.toLowerCase();
+    var vcL = videoCodec.toLowerCase();
+    var acL = audioCodec.split(' ').first.toLowerCase();
     setState(() {
       if (vcL.startsWith('prores')) {
-        if (f != 'mov' && f != 'mkv') format = 'mov';
+        if (f != 'mov' && f != 'mkv') {
+          format = 'mov';
+          f = 'mov';
+        }
+        bitDepth = '10';
+        chroma = vcL.contains('4444') ? '444' : '422';
+      } else if (vcL.contains('vp8') || vcL == 'libvpx') {
+        if (f != 'webm' && f != 'mkv') {
+          format = 'webm';
+          f = 'webm';
+        }
       } else if (f == 'webm') {
-        if (!(vcL.contains('vp8') || vcL.contains('vp9') || vcL.contains('av1'))) {
+        if (!(vcL.contains('vp8') || vcL == 'libvpx' || vcL.contains('vp9') || vcL.contains('av1'))) {
           videoCodec = 'libsvtav1';
+          vcL = 'libsvtav1';
           preset = '6';
         }
-        final acL = audioCodec.toLowerCase();
-        if (!['libopus', 'opus', 'libvorbis', 'vorbis', 'none'].contains(acL)) audioCodec = 'libopus';
       } else if (f == 'gif') {
-        videoCodec = 'gif'; audioCodec = 'none';
+        videoCodec = 'gif'; vcL = 'gif'; audioCodec = 'none'; acL = 'none';
       } else if (f == 'apng') {
-        videoCodec = 'apng'; audioCodec = 'none';
+        videoCodec = 'apng'; vcL = 'apng'; audioCodec = 'none'; acL = 'none';
       } else if (f == 'webp') {
-        videoCodec = 'libwebp'; audioCodec = 'none';
+        videoCodec = 'libwebp'; vcL = 'libwebp'; audioCodec = 'none'; acL = 'none';
       } else if (f == 'avif') {
-        videoCodec = 'libsvtav1'; audioCodec = 'none';
+        videoCodec = 'libsvtav1'; vcL = 'libsvtav1'; audioCodec = 'none'; acL = 'none';
       } else if (f == 'mp4' || f == 'm4a' || f == 'mov' || f == 'avi' || f == 'flv' || f == '3gp' || f == 'ts') {
-        if (vcL.contains('vp8')) {
-          format = 'webm';
-        } else if (vcL.contains('vp9') || vcL.contains('theora') || vcL.contains('wmv')) {
+        if (vcL.contains('vp9') || vcL.contains('theora') || vcL.contains('wmv')) {
           format = 'mkv';
+          f = 'mkv';
         }
-        final acL = audioCodec.toLowerCase();
-        if (!['copy', 'aac', 'libmp3lame', 'ac3', 'eac3', 'alac', 'flac', 'libopus', 'none'].contains(acL)) audioCodec = 'aac';
       }
+
+      if (f == 'webm') {
+        if (!['libopus', 'opus', 'libvorbis', 'vorbis', 'none'].contains(acL)) {
+          audioCodec = 'libopus';
+        }
+      } else if (f == 'mp4' || f == 'm4a') {
+        if (!['copy', 'aac', 'libmp3lame', 'mp3', 'ac3', 'eac3', 'alac', 'flac', 'libopus', 'opus', 'none'].contains(acL)) {
+          audioCodec = 'aac';
+        }
+      }
+
+      final only8 = vcL.contains('h264_mediacodec') || vcL.contains('av1_mediacodec') || vcL.contains('vp8') || vcL == 'libvpx' || vcL == 'mpeg4' || vcL == 'mpeg2video' || vcL == 'wmv2';
+      if (only8 && bitDepth != '8') bitDepth = '8';
+      final only420 = vcL.contains('svtav1') || vcL.contains('mediacodec') || only8;
+      if (only420 && chroma != '420') chroma = '420';
     });
     _refreshCommand();
   }
@@ -1887,7 +1909,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     final isHwCodec = !isDecomp && vcLow.contains('mediacodec');
     final isAnimOrRaw = vcLow == 'gif' || vcLow == 'libwebp' || vcLow == 'apng' || vcLow.startsWith('ffv1');
     final isLegacyOnly8 = vcLow.contains('(vp8)') || vcLow == 'libvpx' || vcLow == 'mpeg4' || vcLow == 'mpeg2video' || vcLow == 'wmv2' || vcLow == 'gif' || vcLow == 'libwebp' || vcLow == 'apng';
-    final allowCrf = !isDecomp && !isHwCodec && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none') && !isAnimOrRaw;
+    final allowCrf = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none') && !isAnimOrRaw;
     final allowBitrate = !isDecomp && vcLow != 'copy' && !vcLow.startsWith('prores') && !vcLow.startsWith('none') && !isAnimOrRaw;
     final allowHighChroma = !isDecomp && !vcLow.contains('svtav1') && !vcLow.contains('mediacodec') && !isLegacyOnly8;
     final allow10Bit = !isDecomp && !vcLow.contains('h264_mediacodec') && !vcLow.contains('av1_mediacodec') && !isLegacyOnly8;
@@ -1921,7 +1943,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     if (effHeight > 0 && effHeight <= 540) {
       brItems = [
         MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
-        MapEntry('400k', ar ? '400k — مضغوط (480p)' : '400k — Compact (480p)'),
+        MapEntry('400k', ar ? '400k — ${isHwCodec ? "جودة منخفضة" : "مضغوط"} (480p)' : '400k — ${isHwCodec ? "Low Quality" : "Compact"} (480p)'),
         MapEntry('600k', ar ? '600k — جودة جيدة (480p)' : '600k — Good Quality (480p)'),
         MapEntry('1000k', ar ? '1000k — جودة عالية (480p)' : '1000k — High Quality (480p)'),
         MapEntry('1500k', ar ? '1500k — جودة عالية جداً (480p)' : '1500k — Very High Quality (480p)'),
@@ -1930,7 +1952,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     } else if (effHeight > 540 && effHeight <= 800) {
       brItems = [
         MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
-        MapEntry('700k', ar ? '700k — مضغوط (720p)' : '700k — Compact (720p)'),
+        MapEntry('700k', ar ? '700k — ${isHwCodec ? "جودة منخفضة" : "مضغوط"} (720p)' : '700k — ${isHwCodec ? "Low Quality" : "Compact"} (720p)'),
         MapEntry('1000k', ar ? '1000k — جودة عالية (720p)' : '1000k — High Quality (720p)'),
         MapEntry('1500k', ar ? '1500k — جودة عالية جداً (720p)' : '1500k — Very High Quality (720p)'),
         MapEntry('2500k', ar ? '2500k — جودة فائقة (720p)' : '2500k — Ultra Quality (720p)'),
@@ -1939,7 +1961,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     } else if (effHeight > 800 && effHeight <= 1200) {
       brItems = [
         MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
-        MapEntry('1500k', ar ? '1500k — مضغوط (1080p)' : '1500k — Compact (1080p)'),
+        MapEntry('1500k', ar ? '1500k — ${isHwCodec ? "جودة منخفضة" : "مضغوط"} (1080p)' : '1500k — ${isHwCodec ? "Low Quality" : "Compact"} (1080p)'),
         MapEntry('2000k', ar ? '2000k — جودة جيدة (1080p)' : '2000k — Good Quality (1080p)'),
         MapEntry('3000k', ar ? '3000k — جودة عالية (1080p)' : '3000k — High Quality (1080p)'),
         MapEntry('4000k', ar ? '4000k — جودة عالية جداً (1080p)' : '4000k — Very High Quality (1080p)'),
@@ -1949,7 +1971,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     } else if (effHeight > 1200) {
       brItems = [
         MapEntry('', ar ? 'تلقائي (Auto)' : 'Auto'),
-        MapEntry('6000k', ar ? '6000k — مضغوط (4K)' : '6000k — Compact (4K)'),
+        MapEntry('6000k', ar ? '6000k — ${isHwCodec ? "جودة منخفضة" : "مضغوط"} (4K)' : '6000k — ${isHwCodec ? "Low Quality" : "Compact"} (4K)'),
         MapEntry('8000k', ar ? '8000k — جودة جيدة (4K)' : '8000k — Good Quality (4K)'),
         MapEntry('10000k', ar ? '10000k — جودة عالية (4K)' : '10000k — High Quality (4K)'),
         MapEntry('15000k', ar ? '15000k — جودة عالية جداً (4K)' : '15000k — Very High Quality (4K)'),

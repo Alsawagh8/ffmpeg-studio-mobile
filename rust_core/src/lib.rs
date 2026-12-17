@@ -184,9 +184,35 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
     } else {
         args.extend(["-c:v".into(), vc.clone()]);
         let q_val = req.crf.trim();
-        let supports_crf = !is_hw && (vc_low.contains("264") || vc_low.contains("265") || vc_low.contains("svtav1") || vc_low.contains("vpx") || vc_low.contains("aom"));
-        if !q_val.is_empty() && supports_crf {
-            if vc_low.contains("vp9") {
+        let can_use_q = !q_val.is_empty()
+            && vc_low != "copy"
+            && !vc_low.starts_with("prores")
+            && !vc_low.starts_with("ffv1")
+            && vc_low != "gif"
+            && vc_low != "libwebp"
+            && vc_low != "apng";
+        if can_use_q {
+            if is_hw {
+                if req.video_bitrate.trim().is_empty() {
+                    let crf_num = q_val.parse::<f32>().unwrap_or(22.0_f32);
+                    let mapped_br = if crf_num <= 16.0 {
+                        "6000k"
+                    } else if crf_num <= 18.0 {
+                        "5000k"
+                    } else if crf_num <= 20.0 {
+                        "4000k"
+                    } else if crf_num <= 22.0 {
+                        "3000k"
+                    } else if crf_num <= 25.0 {
+                        "2000k"
+                    } else if crf_num <= 29.0 {
+                        "1500k"
+                    } else {
+                        "1000k"
+                    };
+                    args.extend(["-b:v".into(), mapped_br.into()]);
+                }
+            } else if vc_low.contains("vp9") {
                 args.extend(["-crf".into(), q_val.to_string()]);
                 if req.video_bitrate.trim().is_empty() {
                     args.extend(["-b:v".into(), "0".into()]);
@@ -196,6 +222,10 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
                 if req.video_bitrate.trim().is_empty() {
                     args.extend(["-b:v".into(), "10M".into()]);
                 }
+            } else if vc_low == "mpeg4" || vc_low == "mpeg2video" || vc_low == "wmv2" {
+                let crf_num = q_val.parse::<f32>().unwrap_or(22.0_f32).clamp(0.0_f32, 63.0_f32);
+                let qscale = ((crf_num / 4.2_f32).round() as u32).clamp(2, 31);
+                args.extend(["-q:v".into(), qscale.to_string()]);
             } else {
                 args.extend(["-crf".into(), q_val.to_string()]);
             }
@@ -526,6 +556,6 @@ mod tests {
         let mut r = sample_req();
         r.video_codec = "hevc_mediacodec".into();
         let res = build_ffmpeg_command(&r);
-        assert!(res.preview.contains("-c:v hevc_mediacodec -profile:v main10 -pix_fmt p010le"));
+        assert!(res.preview.contains("-c:v hevc_mediacodec -b:v 1500k -profile:v main10 -pix_fmt p010le"));
     }
 }
