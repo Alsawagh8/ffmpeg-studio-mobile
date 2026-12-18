@@ -220,8 +220,8 @@ jobs:
           cp -f libaom/build/libaom.a "$PREFIX/lib/"
           cp -f libaom/aom/*.h "$PREFIX/include/aom/"
           find libaom -name "aom_config.h" -exec cp -f {} "$PREFIX/include/aom/" \;
-          printf "prefix=%s\nexec_prefix=\${prefix}\nlibdir=\${exec_prefix}/lib\nincludedir=\${prefix}/include\n\nName: aom\nDescription: Alliance for Open Media AV1 codec library\nVersion: 3.12.1\nLibs: -L\${libdir} -laom -lm -lpthread\nCflags: -I\${includedir}\n" "$PREFIX" > "$PREFIX/lib/pkgconfig/aom.pc"
-          printf '#include <aom/aom_codec.h>\nint main(){return aom_codec_version();}\n' | $CC -x c - -I"$PREFIX/include" -L"$PREFIX/lib" -laom -lm -lpthread -o /tmp/test_aom_ndk || { echo "❌ FATAL: aom NDK compile/link failed!"; exit 1; }
+          printf "prefix=%s\nexec_prefix=\${prefix}\nlibdir=\${exec_prefix}/lib\nincludedir=\${prefix}/include\n\nName: aom\nDescription: Alliance for Open Media AV1 codec library\nVersion: 3.12.1\nLibs: -L\${libdir} -laom -lm\nCflags: -I\${includedir}\n" "$PREFIX" > "$PREFIX/lib/pkgconfig/aom.pc"
+          printf '#include <aom/aom_codec.h>\nint main(){return aom_codec_version();}\n' | $CC -x c - -I"$PREFIX/include" -L"$PREFIX/lib" -laom -lm -o /tmp/test_aom_ndk || { echo "❌ FATAL: aom NDK compile/link failed!"; exit 1; }
           rm -f /tmp/test_aom_ndk
 
           gh repo clone AcademySoftwareFoundation/openapv openapv -- --depth 1
