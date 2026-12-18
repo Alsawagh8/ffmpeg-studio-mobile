@@ -1672,9 +1672,9 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     final proc = _activeProcess;
     if (proc != null) {
       try { proc.stdin.writeln('q'); await proc.stdin.flush(); } catch (_) {}
-      Future.delayed(const Duration(milliseconds: 3000), () {
+      Future.delayed(const Duration(milliseconds: 1200), () {
         if (_activeProcess == proc) {
-          try { proc.kill(ProcessSignal.sigkill); } catch (_) {}
+          try { proc.kill(ProcessSignal.sigint); } catch (_) {}
         }
       });
     } else {
