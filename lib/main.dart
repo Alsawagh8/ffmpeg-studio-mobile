@@ -289,9 +289,17 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   bool _cancelRequested = false;
   Process? _activeProcess;
   int _runGen = 0;
-  double progress = 0.0;
+  double progress = 0.0; _syncProgress();
   double mediaDurationSec = 0.0;
+  double mediaSourceFps = 0.0;
   String statusText = '';
+  final ValueNotifier<({double ratio, String text})> _progressNotifier =
+      ValueNotifier<({double ratio, String text})>((ratio: 0.0, text: ''));
+  void _syncProgress([double? p, String? s]) {
+    if (p != null) progress = p;
+    if (s != null) statusText = s;
+    _progressNotifier.value = (ratio: progress, text: statusText);
+  }
   int _resetKey = 0;
   String _lastFullLog = '';
 
@@ -493,7 +501,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
       _resetKey++;
       cmdCtrl.clear();
       warnings = [];
-      progress = 0.0;
+      progress = 0.0; _syncProgress();
       mediaDurationSec = 0.0;
       statusText = '';
     });
@@ -673,7 +681,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
         _prepInput = '';
         _prepDir = '';
           isRunning = false;
-        progress = 0.0;
+        progress = 0.0; _syncProgress();
         statusText = '';
         mediaDetails = ar ? '⏳ جاري قراءة معلومات الملف...' : '⏳ Probing media info...';
       });
@@ -724,6 +732,9 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
               showSubTracksDropdown = foundSubs.isNotEmpty; embeddedSubMode = 'default'; embeddedSubIndex = defSub >= 0 ? defSub : 0;
               isSourceHdr = detectedHdr;
               mediaDurationSec = dur;
+              final vidLine = streamLines.firstWhere((l) => l.contains('Video:'), orElse: () => '');
+              final fpsProbeM = RegExp(r'([\d.]+)\s*fps').firstMatch(vidLine);
+              mediaSourceFps = fpsProbeM != null ? (double.tryParse(fpsProbeM.group(1)!) ?? 0.0) : 0.0;
               mediaDetails = ['${ar ? "الحجم" : "Size"}: ${szMb.toStringAsFixed(1)} MB | ${ar ? "المدة" : "Duration"}: ${(dur ~/ 60).toString().padLeft(2, '0')}:${(dur.toInt() % 60).toString().padLeft(2, '0')}', ...streamLines].join('\n');
             });
             await _refreshCommand();
@@ -1271,7 +1282,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     }
     String cmd = raw.startsWith('ffmpeg ') ? raw.substring(7) : raw;
     final int myGen = ++_runGen;
-    setState(() { isRunning = true; _cancelRequested = false; progress = 0.0; statusText = '0.0%'; });
+    setState(() { isRunning = true; _cancelRequested = false; progress = 0.0; _syncProgress(); statusText = '0.0%'; _syncProgress(); });
     await _setKeepScreenOn(true);
 
     Future<String> fixArabicSubForBurn(String srcSubPath) async {
@@ -1400,7 +1411,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         if (mounted && myGen == _runGen) {
           final pct = ((idx / totalImgs) * 100).toStringAsFixed(1);
           setState(() {
-            progress = idx / totalImgs;
+            progress = idx / totalImgs; _syncProgress();
             statusText = '${idx + 1} / $totalImgs • $pct%';
           });
         }
@@ -1424,7 +1435,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         if (_cancelRequested) {
           statusText = ar ? '⏹️ تم الإيقاف ($successCount/$totalImgs)' : '⏹️ Stopped ($successCount/$totalImgs)';
         } else if (successCount > 0) {
-          progress = 1.0;
+          progress = 1.0; _syncProgress();
           statusText = ar ? '✅ اكتمل التحويل!' : '✅ Completed!';
         } else {
           statusText = ar ? '❌ فشل التحويل' : '❌ Failed';
@@ -1512,88 +1523,108 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     _activeProcess = proc;
 
     String curFps = '', curSpeed = '';
-    double targetRatio = 0.0, displayRatio = 0.0, estSpeedRatio = 0.0;
+    double targetRatio = 0.0, displayRatio = 0.0;
     int targetFrame = 0, displayFrame = 0;
+    final outFps = (fps != 'original' && (double.tryParse(fps) ?? 0) > 0)
+        ? (double.tryParse(fps) ?? mediaSourceFps)
+        : mediaSourceFps;
+    final estTotalFrames = extractTotalFrames > 0
+        ? extractTotalFrames
+        : ((mediaDurationSec > 0 && outFps > 0) ? (mediaDurationSec * outFps).round() : 0);
     bool finished = false, hasRealStats = false;
     final startMs = DateTime.now().millisecondsSinceEpoch;
 
     void updateUi() {
       if (finished || !mounted || myGen != _runGen || _cancelRequested) return;
       final parts = <String>['${(displayRatio * 100).toStringAsFixed(1)}%'];
+      if (displayFrame > 0) {
+        parts.add(estTotalFrames > 0 ? '$displayFrame/$estTotalFrames' : '${displayFrame}f');
+      }
       if (curFps.isNotEmpty) parts.add(curFps);
       if (curSpeed.isNotEmpty) parts.add(curSpeed);
-      setState(() { progress = displayRatio; statusText = parts.join(' • '); });
+      _syncProgress(displayRatio, parts.join(' • '));
     }
 
-    void parseStats(String text) {
+    void parseProgressLine(String line) {
       if (finished) return;
-      final fpsM = RegExp(r'fps=\s*([\d.]+)').allMatches(text).toList();
-      if (fpsM.isNotEmpty) {
-        final fVal = double.tryParse(fpsM.last.group(1)!) ?? 0;
-        if (fVal > 0) curFps = '${fVal.toStringAsFixed(0)} fps';
-      }
-      final spdM = RegExp(r'speed=\s*([\d.]+)x').allMatches(text).toList();
-      if (spdM.isNotEmpty) {
-        final sVal = double.tryParse(spdM.last.group(1)!) ?? 0;
+      final eq = line.indexOf('=');
+      if (eq <= 0) return;
+      final k = line.substring(0, eq).trim();
+      final v = line.substring(eq + 1).trim();
+      if (k == 'frame') {
+        final cf = int.tryParse(v) ?? 0;
+        if (cf > targetFrame) {
+          targetFrame = cf;
+          if (displayFrame == 0) displayFrame = cf;
+        }
+        if (cmd.contains('_frames/frame_') && extractTotalFrames > 0 && cf > 0) {
+          hasRealStats = true;
+          targetRatio = (cf / extractTotalFrames).clamp(0.0, 0.999);
+        } else if (mediaDurationSec <= 0 && estTotalFrames > 0 && cf > 0) {
+          hasRealStats = true;
+          targetRatio = (cf / estTotalFrames).clamp(0.0, 0.999);
+        }
+      } else if (k == 'fps') {
+        final fVal = double.tryParse(v) ?? 0.0;
+        if (fVal > 0) curFps = '${fVal.toStringAsFixed(1)} fps';
+      } else if (k == 'speed') {
+        final cleanSpd = v.endsWith('x') ? v.substring(0, v.length - 1).trim() : v;
+        final sVal = double.tryParse(cleanSpd) ?? 0.0;
         if (sVal > 0) curSpeed = '${sVal.toStringAsFixed(2)}x';
-      }
-      if (cmd.contains('_frames/frame_')) {
-        final frmM = RegExp(r'frame=\s*(\d+)').allMatches(text).toList();
-        if (frmM.isNotEmpty) {
-          final cf = int.tryParse(frmM.last.group(1)!) ?? 0;
-          if (cf > 0 && extractTotalFrames > 0) {
+      } else if (k == 'out_time_us' || k == 'out_time_ms') {
+        if (!cmd.contains('_frames/frame_')) {
+          final rawUs = int.tryParse(v) ?? 0;
+          final sec = rawUs / 1000000.0;
+          if (sec > 0 && mediaDurationSec > 0) {
             hasRealStats = true;
-            targetFrame = cf;
-            if (displayFrame == 0) displayFrame = cf;
-            targetRatio = (cf / extractTotalFrames).clamp(0.0, 0.999);
-            return;
+            final r = (sec / mediaDurationSec).clamp(0.0, 0.999);
+            if (r >= targetRatio) targetRatio = r;
+            final elapsedSec = ((DateTime.now().millisecondsSinceEpoch - startMs) / 1000.0).clamp(0.2, 999999.0);
+            if (curSpeed.isEmpty) {
+              final spd = sec / elapsedSec;
+              if (spd > 0) curSpeed = '${spd.toStringAsFixed(2)}x';
+            }
           }
         }
       }
-      double sec = 0.0;
-      final usM = RegExp(r'out_time_us=(\d+)').allMatches(text).toList();
-      if (usM.isNotEmpty) { sec = (int.tryParse(usM.last.group(1)!) ?? 0) / 1000000.0; }
-      else {
-        final tM = RegExp(r'time=(\d+):(\d+):(\d+(?:\.\d+)?)').allMatches(text).toList();
-        if (tM.isNotEmpty) {
-          final l = tM.last;
-          sec = (int.parse(l.group(1)!) * 3600) + (int.parse(l.group(2)!) * 60) + (double.tryParse(l.group(3)!) ?? 0.0);
-        }
-      }
-      if (sec > 0 && mediaDurationSec > 0) {
-        hasRealStats = true;
-        targetRatio = (sec / mediaDurationSec).clamp(0.0, 0.999);
-        final elapsedSec = ((DateTime.now().millisecondsSinceEpoch - startMs) / 1000.0).clamp(0.5, 999999.0);
-        final spd = sec / elapsedSec;
-        if (spd > 0) { estSpeedRatio = spd / mediaDurationSec; if (curSpeed.isEmpty) curSpeed = '${spd.toStringAsFixed(2)}x'; }
+    }
+
+    void parseStats(String text) {
+      for (final rawLine in text.split(RegExp(r'[\r\n]+'))) {
+        if (rawLine.contains('=')) parseProgressLine(rawLine);
       }
     }
 
-    proc.stdout.transform(const SystemEncoding().decoder).listen((chunk) {
+    proc.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen((line) {
       if (finished || !mounted || myGen != _runGen || _cancelRequested) return;
-      parseStats(chunk);
+      parseProgressLine(line);
     });
 
     () async {
       while (!finished && mounted && !_cancelRequested && myGen == _runGen) {
-        await Future.delayed(const Duration(milliseconds: 300));
+        await Future.delayed(const Duration(milliseconds: 150));
         if (finished || !mounted || _cancelRequested || myGen != _runGen) break;
         if (hasRealStats) {
+          if (displayFrame < targetFrame) {
+            final step = ((targetFrame - displayFrame) * 0.45).ceil().clamp(1, targetFrame - displayFrame);
+            displayFrame += step;
+          }
           if (cmd.contains('_frames/frame_') && extractTotalFrames > 0) {
-            if (displayFrame < targetFrame) {
-              final step = ((targetFrame - displayFrame) * 0.35).ceil().clamp(1, targetFrame - displayFrame);
-              displayFrame += step;
-            }
             displayRatio = (displayFrame / extractTotalFrames).clamp(0.0, 0.999);
             if (displayFrame > 0 && mounted && !_cancelRequested && myGen == _runGen) {
-              setState(() { progress = displayRatio; statusText = '$displayFrame / $extractTotalFrames'; });
+              final parts = <String>['${(displayRatio * 100).toStringAsFixed(1)}%', '$displayFrame/$extractTotalFrames'];
+              if (curFps.isNotEmpty) parts.add(curFps);
+              _syncProgress(displayRatio, parts.join(' • '));
             }
             continue;
           }
-          if (displayRatio < targetRatio) displayRatio += ((targetRatio - displayRatio) * 0.22).clamp(0.0005, 0.015);
-          else if (estSpeedRatio > 0 && displayRatio < (targetRatio + 0.06).clamp(0.0, 0.99)) displayRatio = (displayRatio + estSpeedRatio * 0.3).clamp(0.0, 0.99);
+          if (displayRatio < targetRatio) {
+            final diff = targetRatio - displayRatio;
+            displayRatio += diff < 0.002 ? diff : (diff * 0.35).clamp(0.0005, 0.025);
+            if (displayRatio > targetRatio) displayRatio = targetRatio;
+          }
+          if (displayRatio > 0 || displayFrame > 0) updateUi();
         }
-        if (displayRatio > 0) updateUi();
       }
     }();
 
@@ -1615,24 +1646,36 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     if (!mounted || myGen != _runGen) return;
     setState(() {
       isRunning = false;
-      if (_cancelRequested) { _scanMediaFile(cmd); statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.'; }
-      else if (code == 0) { _lastFullLog = logBuf.toString(); _scanMediaFile(cmd); _cleanTempCache(keepThumb: false, keepSubPrep: true); progress = 1.0; statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!'; }
-      else { statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.'; _lastFullLog = logBuf.toString(); _showErrorDialog(_extractSmartError(_lastFullLog)); }
+      if (_cancelRequested) { _scanMediaFile(cmd); statusText = ar ? '⏹️ تم الإيقاف' : '⏹️ Stopped'; _syncProgress(null, statusText); }
+      else if (code == 0) { _lastFullLog = logBuf.toString(); _scanMediaFile(cmd); _cleanTempCache(keepThumb: false, keepSubPrep: true); progress = 1.0; statusText = ar ? '✅ اكتمل التحويل بنجاح!' : '✅ Encoding completed!'; _syncProgress(1.0, statusText); }
+      else { statusText = ar ? '❌ حدث خطأ أثناء التحويل.' : '❌ Encoding failed.'; _syncProgress(null, statusText); _lastFullLog = logBuf.toString(); _showErrorDialog(_extractSmartError(_lastFullLog)); }
     });
   }
 
   Future<void> _stopEncoding() async {
+    if (_cancelRequested) return;
     _cancelRequested = true;
+    final stoppingMsg = ar ? '⏳ جاري الإيقاف...' : '⏳ Stopping...';
+    setState(() {
+      statusText = stoppingMsg;
+      _syncProgress(null, stoppingMsg);
+    });
     final proc = _activeProcess;
     if (proc != null) {
       try { proc.stdin.writeln('q'); await proc.stdin.flush(); } catch (_) {}
-      Future.delayed(const Duration(milliseconds: 2500), () {
+      Future.delayed(const Duration(milliseconds: 3000), () {
         if (_activeProcess == proc) {
           try { proc.kill(ProcessSignal.sigkill); } catch (_) {}
         }
       });
+    } else {
+      setState(() {
+        isRunning = false;
+        final stoppedMsg = ar ? '⏹️ تم الإيقاف' : '⏹️ Stopped';
+        statusText = stoppedMsg;
+        _syncProgress(null, stoppedMsg);
+      });
     }
-    setState(() { isRunning = false; statusText = ar ? '⏹️ تم إيقاف التحويل.' : '⏹️ Encoding stopped.'; });
   }
 
   @override
@@ -1648,7 +1691,13 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
       child: DefaultTabController(
         key: ValueKey(_resetKey),
         length: 6,
-        child: Scaffold(
+        child: Listener(
+          behavior: HitTestBehavior.translucent,
+          onPointerDown: (_) {
+            final f = FocusManager.instance.primaryFocus;
+            if (f != null && f.hasFocus) f.unfocus();
+          },
+          child: Scaffold(
           key: ValueKey('app_scaffold_$_resetKey'),
           appBar: AppBar(
             title: const Text('FFmpeg Studio', style: TextStyle(fontWeight: FontWeight.bold)),
@@ -1682,6 +1731,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
             ],
           ),
           bottomNavigationBar: _buildBottomBar(),
+          ),
         ),
       ),
     );
@@ -3105,6 +3155,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     final String bt709Tags = isVp9 ? '' : ' -colorspace bt709 -color_primaries bt709 -color_trc bt709 -color_range tv';
     setState(() {
       mediaDurationSec = sorted.length / fpsVal;
+      mediaSourceFps = fpsVal;
       cmdCtrl.text = 'ffmpeg -y${inputsSb.toString()}$audioIn -filter_complex "${filterSb.toString()}" -map "[outv]"$audioMap $vEnc$bt709Tags$audioOut "$outVid"';
       statusText = '';
     });
@@ -3916,26 +3967,38 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               IconButton(icon: const Icon(Icons.copy), onPressed: () => Clipboard.setData(ClipboardData(text: cmdCtrl.text))),
             ]),
             const SizedBox(height: 8),
-            LinearProgressIndicator(value: progress),
-            const SizedBox(height: 8),
-            Row(children: [
-              FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(onPressed: isRunning ? _stopEncoding : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Align(
-                  alignment: ar ? Alignment.centerLeft : Alignment.centerRight,
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Directionality(
-                      textDirection: (statusText.contains('%') || statusText.contains('/')) ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
-                      child: Text(statusText, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold, fontFeatures: [FontFeature.tabularFigures()])),
-                    ),
-                  ),
-                ),
-              ),
-            ]),
+            ValueListenableBuilder<({double ratio, String text})>(
+              valueListenable: _progressNotifier,
+              builder: (context, pState, _) {
+                final curRatio = pState.ratio;
+                final curTxt = pState.text;
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    LinearProgressIndicator(value: curRatio),
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
+                      const SizedBox(width: 8),
+                      OutlinedButton.icon(onPressed: isRunning ? _stopEncoding : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Align(
+                          alignment: ar ? Alignment.centerLeft : Alignment.centerRight,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Directionality(
+                              textDirection: (curTxt.contains('%') || curTxt.contains('/')) ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
+                              child: Text(curTxt, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold, fontFeatures: [FontFeature.tabularFigures()])),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ]),
+                  ],
+                );
+              },
+            ),
           ],
         ),
       ),

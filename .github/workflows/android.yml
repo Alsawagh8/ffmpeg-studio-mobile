@@ -385,6 +385,10 @@ jobs:
           APP_VER=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
           cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/FFmpeg-Studio-Mobile-v${APP_VER}.apk"
           cp build/app/outputs/bundle/release/app-release.aab "build/app/outputs/bundle/release/FFmpeg-Studio-Mobile-v${APP_VER}.aab"
+          sed -i 's/applicationId = "io.github.alsawagh8.ffmpeg_studio"/applicationId = "io.github.alsawagh8.ffmpeg_studio.dev"/' android/app/build.gradle.kts
+          sed -i 's/android:label="FFmpeg Studio"/android:label="FFmpeg Studio Dev"/g' android/app/src/main/AndroidManifest.xml
+          flutter build apk --release
+          cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/FFmpeg-Studio-Dev-v${APP_VER}.apk" 
 
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
