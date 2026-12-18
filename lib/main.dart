@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:ui' as ui;
 import 'dart:io';
@@ -289,7 +290,7 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
   bool _cancelRequested = false;
   Process? _activeProcess;
   int _runGen = 0;
-  double progress = 0.0; _syncProgress();
+  double progress = 0.0;
   double mediaDurationSec = 0.0;
   double mediaSourceFps = 0.0;
   String statusText = '';
