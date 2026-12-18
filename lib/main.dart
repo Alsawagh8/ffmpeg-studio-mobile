@@ -1535,11 +1535,19 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
     bool finished = false, hasRealStats = false;
     final startMs = DateTime.now().millisecondsSinceEpoch;
 
+    String fmtHm(double totalSec) {
+      final s = totalSec < 0 ? 0 : totalSec.floor();
+      final h = s ~/ 3600;
+      final m = (s % 3600) ~/ 60;
+      return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+    }
+
     void updateUi() {
       if (finished || !mounted || myGen != _runGen || _cancelRequested) return;
       final parts = <String>['${(displayRatio * 100).toStringAsFixed(1)}%'];
-      if (displayFrame > 0) {
-        parts.add(estTotalFrames > 0 ? '$displayFrame/$estTotalFrames' : '${displayFrame}f');
+      if (mediaDurationSec > 0) {
+        final curSec = (displayRatio * mediaDurationSec).clamp(0.0, mediaDurationSec);
+        parts.add('${fmtHm(curSec)}/${fmtHm(mediaDurationSec)}');
       }
       if (curFps.isNotEmpty) parts.add(curFps);
       if (curSpeed.isNotEmpty) parts.add(curSpeed);
@@ -3979,9 +3987,46 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                     LinearProgressIndicator(value: curRatio),
                     const SizedBox(height: 8),
                     Row(children: [
-                      FilledButton.icon(onPressed: isRunning ? null : _startEncoding, icon: const Icon(Icons.play_arrow), label: Text(ar ? 'بدء التحويل' : 'Start')),
-                      const SizedBox(width: 8),
-                      OutlinedButton.icon(onPressed: isRunning ? _stopEncoding : null, icon: const Icon(Icons.stop), label: Text(ar ? 'إيقاف' : 'Stop')),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: isRunning
+                            ? FilledButton(
+                                onPressed: null,
+                                style: FilledButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  minimumSize: const Size(42, 36),
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                child: const Icon(Icons.play_arrow, size: 18),
+                              )
+                            : FilledButton.icon(
+                                onPressed: _startEncoding,
+                                icon: const Icon(Icons.play_arrow, size: 19),
+                                label: Text(ar ? 'بدء التحويل' : 'Start'),
+                              ),
+                      ),
+                      const SizedBox(width: 6),
+                      AnimatedSize(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        child: isRunning
+                            ? OutlinedButton.icon(
+                                onPressed: _stopEncoding,
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                                  minimumSize: const Size(0, 36),
+                                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                ),
+                                icon: const Icon(Icons.stop, size: 17),
+                                label: Text(ar ? 'إيقاف' : 'Stop', style: const TextStyle(fontSize: 12.5)),
+                              )
+                            : OutlinedButton.icon(
+                                onPressed: null,
+                                icon: const Icon(Icons.stop, size: 19),
+                                label: Text(ar ? 'إيقاف' : 'Stop'),
+                              ),
+                      ),
                       const SizedBox(width: 8),
                       Expanded(
                         child: Align(
@@ -3990,7 +4035,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
                             fit: BoxFit.scaleDown,
                             child: Directionality(
                               textDirection: (curTxt.contains('%') || curTxt.contains('/')) ? TextDirection.ltr : (ar ? TextDirection.rtl : TextDirection.ltr),
-                              child: Text(curTxt, maxLines: 1, style: const TextStyle(fontWeight: FontWeight.bold, fontFeatures: [FontFeature.tabularFigures()])),
+                              child: Text(curTxt, maxLines: 1, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.bold, fontFeatures: [FontFeature.tabularFigures()])),
                             ),
                           ),
                         ),
