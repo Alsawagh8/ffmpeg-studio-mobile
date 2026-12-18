@@ -368,6 +368,15 @@ jobs:
           PYEOF
           fi
 
+      - name: Point Gradle to Pre-installed Android NDK
+        run: |
+          INSTALLED_NDK=$(ls -d /usr/local/lib/android/sdk/ndk/* 2>/dev/null | sort -V | tail -n 1)
+          echo "Using pre-installed NDK: $INSTALLED_NDK"
+          if [ -n "$INSTALLED_NDK" ]; then
+            echo "ndk.dir=$INSTALLED_NDK" >> android/local.properties
+            sed -i "s/ndkVersion = .*/ndkVersion = \"$(basename "$INSTALLED_NDK")\"/" android/app/build.gradle.kts || true
+          fi
+
       - name: Build Release APK & AppBundle (AAB)
         run: |
           flutter build apk --release
