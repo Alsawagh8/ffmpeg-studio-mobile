@@ -9,9 +9,9 @@
   </p>
 
   <p>
-    <a href="https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.8-orange?style=for-the-badge&logo=github" alt="Release v1.0.4" /></a>
-    <a href="https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.8.apk"><img src="https://img.shields.io/badge/Download-Latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
-    <a href="https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.8.apk"><img src="https://img.shields.io/badge/Android-ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android ARM64" /></a>
+    <a href="https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest"><img src="https://img.shields.io/badge/Release-v1.0.9-orange?style=for-the-badge&logo=github" alt="Release v1.0.4" /></a>
+    <a href="https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.9.apk"><img src="https://img.shields.io/badge/Download-Latest%20APK-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" /></a>
+    <a href="https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.9.apk"><img src="https://img.shields.io/badge/Android-ARM64-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Android ARM64" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPLv3-blue?style=for-the-badge" alt="License GPLv3" /></a>
   </p>
 </div>
@@ -54,7 +54,7 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 
 ## 📥 Installation & Direct Download
 
-1. **Direct APK Download:** Tap **[FFmpeg-Studio-Mobile-v1.0.8.apk](https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.8.apk)** to download immediately.
+1. **Direct APK Download:** Tap **[FFmpeg-Studio-Mobile-v1.0.9.apk](https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.9.apk)** to download immediately.
 2. Or visit **[Latest Releases](https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest)** to view release notes and assets.
 
 ## 📄 License & Privacy
@@ -86,7 +86,7 @@ https://github.com/user-attachments/assets/8e080648-a6e3-43f9-90e0-0c505d9db14a
 
 ## 📥 التثبيت والتحميل المباشر
 
-1. **تحميل مباشر فوري:** اضغط هنا لتحميل **[FFmpeg-Studio-Mobile-v1.0.8.apk](https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.8.apk)** مباشرةً على هاتفك.
+1. **تحميل مباشر فوري:** اضغط هنا لتحميل **[FFmpeg-Studio-Mobile-v1.0.9.apk](https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest/download/FFmpeg-Studio-Mobile-v1.0.9.apk)** مباشرةً على هاتفك.
 2. أو انتقل إلى صفحة **[أحدث الإصدارات (Latest Releases)](https://github.com/Alsawagh8/ffmpeg-studio-mobile/releases/latest)** لعرض سجل التغييرات وجميع الملفات.
 
 ## 📄 الرخصة والخصوصية

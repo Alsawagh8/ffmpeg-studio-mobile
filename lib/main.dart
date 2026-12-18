@@ -897,7 +897,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'FFmpeg Studio Mobile — v1.0.8',
+                  'FFmpeg Studio Mobile — v1.0.9',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Theme.of(context).colorScheme.primary),
                 ),
                 const SizedBox(height: 8),
