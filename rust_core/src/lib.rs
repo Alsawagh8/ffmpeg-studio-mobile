@@ -174,14 +174,15 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
 
     args.extend(["-probesize".into(), "5M".into(), "-analyzeduration".into(), "5M".into(), "-i".into(), req.input_path.clone()]);
 
-    if sm == 2 && !sp.is_empty() {
+    let is_audio_only_fmt = ["mp3", "m4a", "flac", "wav", "opus", "ogg", "aac", "ac3", "eac3", "dts", "aiff", "wma", "wv", "tta", "caf"].contains(&fmt_l.as_str());
+    let is_anim_fmt = ["gif", "webp", "apng", "avif"].contains(&fmt_l.as_str());
+
+    if !is_audio_only_fmt && !is_anim_fmt && sm == 2 && !sp.is_empty() {
         if !req.sub_delay.trim().is_empty() {
             args.extend(["-itsoffset".into(), req.sub_delay.trim().to_string()]);
         }
         args.extend(["-i".into(), sp.to_string()]);
     }
-
-    let is_audio_only_fmt = ["mp3", "m4a", "flac", "wav", "opus", "ogg", "aac", "ac3", "eac3", "dts", "aiff", "wma", "wv", "tta", "caf"].contains(&fmt_l.as_str());
     if is_audio_only_fmt {
         vc = "none".to_string();
     }
@@ -343,7 +344,11 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         }
     }
 
-    let ac = req.audio_codec.split_whitespace().next().unwrap_or("copy").to_string();
+    let ac = if is_anim_fmt {
+        "none".to_string()
+    } else {
+        req.audio_codec.split_whitespace().next().unwrap_or("copy").to_string()
+    };
     let ac_low = ac.to_lowercase();
     if ac_low.starts_with("none") {
         args.push("-an".to_string());
@@ -403,12 +408,12 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         };
         vfs.push(format!("{}:{}", base_sub, opts.join(":")));
     }
-    if !vfs.is_empty() {
+    if !is_audio_only_fmt && !vfs.is_empty() {
         args.extend(["-vf".into(), vfs.join(",")]);
     }
 
     let mut afs = Vec::new();
-    if !ac_low.starts_with("none") && ac_low != "copy" {
+    if !is_anim_fmt && !ac_low.starts_with("none") && ac_low != "copy" {
         if !req.volume_db.trim().is_empty() {
             let v = req.volume_db.trim();
             afs.push(if v.to_lowercase().ends_with("db") {
@@ -421,7 +426,7 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
             afs.push("loudnorm".to_string());
         }
     }
-    if !req.af_chain.trim().is_empty() {
+    if !is_anim_fmt && !req.af_chain.trim().is_empty() {
         afs.push(req.af_chain.trim().to_string());
     }
     if !afs.is_empty() {
@@ -430,51 +435,62 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
 
     let ext = req.format.trim().to_lowercase();
     let sub_codec = if ext == "mp4" || ext == "mov" { "mov_text" } else { "copy" };
-    let has_custom_audio = !ac_low.starts_with("none") && !req.selected_audio_tracks.is_empty();
-    let has_ext_softsub = sm == 2 && !sp.is_empty();
-    if sm == 1 {
-        args.extend(["-map_chapters".into(), "-1".into()]);
-    }
+    let has_custom_audio = !is_anim_fmt && !ac_low.starts_with("none") && !req.selected_audio_tracks.is_empty();
+    let has_ext_softsub = !is_audio_only_fmt && !is_anim_fmt && sm == 2 && !sp.is_empty();
 
-    if has_custom_audio || has_ext_softsub || (sm != 1 && (es_mode == "all" || !req.selected_sub_tracks.is_empty())) {
-        if !vc_low.starts_with("none") {
-            args.extend(["-map".into(), "0:v:0".into()]);
-        }
-        if !ac_low.starts_with("none") {
-            if has_custom_audio {
-                for idx in &req.selected_audio_tracks {
-                    args.extend(["-map".into(), format!("0:a:{}", idx)]);
-                }
-            } else {
-                args.extend(["-map".into(), "0:a?".into()]);
+    if is_audio_only_fmt {
+        if has_custom_audio {
+            for idx in &req.selected_audio_tracks {
+                args.extend(["-map".into(), format!("0:a:{}", idx)]);
             }
         }
-        if sm != 1 {
-            if es_mode == "all" {
-                args.extend(["-map".into(), "0:s?".into(), "-c:s".into(), sub_codec.into()]);
-            } else if !req.selected_sub_tracks.is_empty() {
-                for s_idx in &req.selected_sub_tracks {
-                    args.extend(["-map".into(), format!("0:s:{}", s_idx)]);
-                }
-                args.extend(["-c:s".into(), sub_codec.into()]);
-            }
-            if ext == "mkv" && (es_mode == "all" || !req.selected_sub_tracks.is_empty()) {
-                args.extend(["-map".into(), "0:t?".into(), "-c:t".into(), "copy".into()]);
-            }
-        }
-        if has_ext_softsub {
-            args.extend(["-map".into(), "1:0".into(), "-c:s".into(), sub_codec.into()]);
-            if !req.sub_lang.trim().is_empty() {
-                args.extend(["-metadata:s:s:0".into(), format!("language={}", req.sub_lang.trim())]);
-            }
-        }
-    }
-    if es_mode == "none" || sm == 1 {
+    } else if is_anim_fmt {
         args.push("-sn".into());
+    } else {
+        if sm == 1 {
+            args.extend(["-map_chapters".into(), "-1".into()]);
+        }
+
+        if has_custom_audio || has_ext_softsub || (sm != 1 && (es_mode == "all" || !req.selected_sub_tracks.is_empty())) {
+            if !vc_low.starts_with("none") {
+                args.extend(["-map".into(), "0:v:0".into()]);
+            }
+            if !ac_low.starts_with("none") {
+                if has_custom_audio {
+                    for idx in &req.selected_audio_tracks {
+                        args.extend(["-map".into(), format!("0:a:{}", idx)]);
+                    }
+                } else {
+                    args.extend(["-map".into(), "0:a?".into()]);
+                }
+            }
+            if sm != 1 {
+                if es_mode == "all" {
+                    args.extend(["-map".into(), "0:s?".into(), "-c:s".into(), sub_codec.into()]);
+                } else if !req.selected_sub_tracks.is_empty() {
+                    for s_idx in &req.selected_sub_tracks {
+                        args.extend(["-map".into(), format!("0:s:{}", s_idx)]);
+                    }
+                    args.extend(["-c:s".into(), sub_codec.into()]);
+                }
+                if ext == "mkv" && (es_mode == "all" || !req.selected_sub_tracks.is_empty()) {
+                    args.extend(["-map".into(), "0:t?".into(), "-c:t".into(), "copy".into()]);
+                }
+            }
+            if has_ext_softsub {
+                args.extend(["-map".into(), "1:0".into(), "-c:s".into(), sub_codec.into()]);
+                if !req.sub_lang.trim().is_empty() {
+                    args.extend(["-metadata:s:s:0".into(), format!("language={}", req.sub_lang.trim())]);
+                }
+            }
+        }
+        if es_mode == "none" || sm == 1 {
+            args.push("-sn".into());
+        }
     }
 
     let fmt_out = req.format.trim().to_lowercase();
-    if ["gif", "webp", "apng"].contains(&fmt_out.as_str()) {
+    if ["gif", "webp", "apng", "avif"].contains(&fmt_out.as_str()) {
         if !args.iter().any(|x| x == "-an") { args.push("-an".into()); }
         if !args.iter().any(|x| x == "-loop") { args.extend(["-loop".into(), "0".into()]); }
         if fmt_out == "apng" && !args.iter().any(|x| x == "-plays") { args.extend(["-plays".into(), "0".into()]); }
