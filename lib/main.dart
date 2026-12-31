@@ -672,6 +672,22 @@ class _StudioHomePageState extends State<StudioHomePage> with WidgetsBindingObse
     String? pickedPath;
     try { const ch = MethodChannel('ffmpeg_studio/native'); pickedPath = await ch.invokeMethod<String>('pickFileDirect'); } catch (_) {}
     if (pickedPath != null && pickedPath.isNotEmpty) {
+      bool canRead = false;
+      try {
+        final raf = await File(pickedPath).open();
+        await raf.close();
+        canRead = true;
+      } catch (_) {}
+      if (!canRead) {
+        try {
+          final res = await FilePicker.platform.pickFiles(allowMultiple: false);
+          if (res != null && res.files.single.path != null) {
+            pickedPath = res.files.single.path;
+          }
+        } catch (_) {}
+      }
+    }
+    if (pickedPath != null && pickedPath.isNotEmpty) {
       final path = pickedPath;
       setState(() {
         inputPath = path;
@@ -897,7 +913,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'FFmpeg Studio Mobile — v1.0.11',
+                  'FFmpeg Studio Mobile — v1.0.12',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Theme.of(context).colorScheme.primary),
                 ),
                 const SizedBox(height: 8),
@@ -933,7 +949,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               showLicensePage(
                 context: context,
                 applicationName: 'FFmpeg Studio Mobile',
-                applicationVersion: 'v1.0.11',
+                applicationVersion: 'v1.0.12',
                 applicationLegalese: '© 2026 Alsawagh8 — Licensed under GNU GPL v3.0',
               );
             },
