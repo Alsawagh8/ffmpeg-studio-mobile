@@ -897,7 +897,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  'FFmpeg Studio Mobile — v1.0.9',
+                  'FFmpeg Studio Mobile — v1.0.10',
                   style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: Theme.of(context).colorScheme.primary),
                 ),
                 const SizedBox(height: 8),
@@ -933,7 +933,7 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
               showLicensePage(
                 context: context,
                 applicationName: 'FFmpeg Studio Mobile',
-                applicationVersion: 'v1.0.8',
+                applicationVersion: 'v1.0.10',
                 applicationLegalese: '© 2026 Alsawagh8 — Licensed under GNU GPL v3.0',
               );
             },
@@ -1759,18 +1759,17 @@ https://https://github.comAlsawagh8/ffmpeg-studio-mobile''';
         videoCodec = 'libwebp'; vcL = 'libwebp'; audioCodec = 'none'; acL = 'none';
       } else if (f == 'avif') {
         videoCodec = 'libsvtav1'; vcL = 'libsvtav1'; audioCodec = 'none'; acL = 'none';
-      } else if (f == 'mp3') {
-        audioCodec = 'libmp3lame'; acL = 'libmp3lame';
-      } else if (f == 'opus') {
-        audioCodec = 'libopus'; acL = 'libopus';
-      } else if (f == 'flac') {
-        audioCodec = 'flac'; acL = 'flac';
-      } else if (f == 'wav' || f == 'aiff') {
-        audioCodec = 'pcm_s16le'; acL = 'pcm_s16le';
-      } else if (f == 'ogg') {
-        if (!['libopus', 'vorbis', 'flac'].contains(acL)) { audioCodec = 'libopus'; acL = 'libopus'; }
-      } else if (f == 'ac3') {
-        audioCodec = 'ac3'; acL = 'ac3';
+      } else if (['mp3', 'm4a', 'opus', 'flac', 'wav', 'aiff', 'ogg', 'aac', 'ac3', 'eac3', 'dts', 'wma'].contains(f)) {
+        videoCodec = 'none'; vcL = 'none';
+        if (f == 'mp3') { audioCodec = 'libmp3lame'; acL = 'libmp3lame'; }
+        else if (f == 'm4a' || f == 'aac') { audioCodec = 'aac'; acL = 'aac'; }
+        else if (f == 'opus') { audioCodec = 'libopus'; acL = 'libopus'; }
+        else if (f == 'flac') { audioCodec = 'flac'; acL = 'flac'; }
+        else if (f == 'wav' || f == 'aiff') { audioCodec = 'pcm_s16le'; acL = 'pcm_s16le'; }
+        else if (f == 'ogg') { if (!['libopus', 'vorbis', 'flac'].contains(acL)) { audioCodec = 'libopus'; acL = 'libopus'; } }
+        else if (f == 'ac3') { audioCodec = 'ac3'; acL = 'ac3'; }
+        else if (f == 'eac3') { audioCodec = 'eac3'; acL = 'eac3'; }
+        else if (f == 'dts') { audioCodec = 'dts'; acL = 'dts'; }
       } else if (vcL.startsWith('prores')) {
         if (f != 'mov' && f != 'mkv') { format = 'mov'; f = 'mov'; }
         bitDepth = '10';

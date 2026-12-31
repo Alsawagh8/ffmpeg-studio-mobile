@@ -181,6 +181,10 @@ pub fn build_ffmpeg_command(req: &EncodeRequest) -> CommandResult {
         args.extend(["-i".into(), sp.to_string()]);
     }
 
+    let is_audio_only_fmt = ["mp3", "m4a", "flac", "wav", "opus", "ogg", "aac", "ac3", "eac3", "dts", "aiff", "wma", "wv", "tta", "caf"].contains(&fmt_l.as_str());
+    if is_audio_only_fmt {
+        vc = "none".to_string();
+    }
     let vc_low = vc.to_lowercase();
     let is_hw = vc_low.ends_with("_mediacodec");
 
